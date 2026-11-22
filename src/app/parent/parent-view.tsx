@@ -1,6 +1,6 @@
 "use client";
 
-import { ReportCardCoefficient, hasUncountedCoefficient, UNCOUNTED_COEFFICIENT_NOTE } from "@/components/documents/report-card-coefficient";
+import { coefficientTotal, partialAverageNote } from "@/components/documents/report-card-coefficient";
 import { useRouter } from "next/navigation";
 import {
   ClipboardCheck,
@@ -54,7 +54,6 @@ export interface ChildData {
       classAverage: number | null;
     }[];
     /** Total de la colonne Coef. : les matières qui comptent dans la moyenne. */
-    totalCoefficients: number;
     overallAverage: number | null;
     mention: MentionKey;
     rank: number | null;
@@ -281,7 +280,7 @@ export function ParentView({
                           className="px-5 py-2.5 text-foreground/60"
                           style={{ fontVariantNumeric: "tabular-nums" }}
                         >
-                          <ReportCardCoefficient value={l.coefficient} counted={l.average != null} />
+                          {l.coefficient}
                         </td>
                         <td
                           className="px-5 py-2.5 font-medium text-foreground"
@@ -313,7 +312,7 @@ export function ParentView({
                         style={{ fontVariantNumeric: "tabular-nums" }}
                         data-testid="total-coefficients"
                       >
-                        {data.reportCard.totalCoefficients}
+                        {coefficientTotal(data.reportCard.lines)}
                       </td>
                       <td className="px-5 py-2.5" />
                       <td className="px-5 py-2.5" />
@@ -324,8 +323,10 @@ export function ParentView({
                   </tfoot>
                 </table>
               </div>
-              {hasUncountedCoefficient(data.reportCard.lines) && (
-                <p className="px-5 pt-2 text-[11px] italic text-foreground/50">{UNCOUNTED_COEFFICIENT_NOTE}</p>
+              {partialAverageNote(data.reportCard.lines) && (
+                <p className="px-5 pt-2 text-[11px] italic text-foreground/50" data-testid="partial-average-note">
+                  {partialAverageNote(data.reportCard.lines)}
+                </p>
               )}
 
               <div className="flex items-center justify-between border-t border-border px-5 py-4">

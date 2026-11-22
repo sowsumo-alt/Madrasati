@@ -9,7 +9,7 @@ import type { PreviousTermAverage } from "@/lib/report-card-data";
 import type { OfficialHeaderText, SchoolIdentity } from "@/lib/official-header";
 import { DocumentHeader } from "@/components/documents/document-header";
 import styles from "./secondary-report-card.module.css";
-import { ReportCardCoefficient, hasUncountedCoefficient, UNCOUNTED_COEFFICIENT_NOTE } from "@/components/documents/report-card-coefficient";
+import { coefficientTotal, partialAverageNote } from "@/components/documents/report-card-coefficient";
 
 /**
  * Bulletin du collège et du lycée, à l'image du bulletin officiel mauritanien
@@ -245,7 +245,7 @@ export function SecondaryReportCard({
                     )}
                   </td>
                   <td data-testid="coefficient">
-                    <ReportCardCoefficient value={r.coefficient} counted={r.average != null} />
+                    {r.coefficient}
                   </td>
                   <td className={styles.weighted} data-testid="weighted">
                     {weighted != null ? twoDecimals(weighted) : EMPTY}
@@ -268,7 +268,7 @@ export function SecondaryReportCard({
               <td data-testid="general-average">
                 {card.average != null ? twoDecimals(card.average) : EMPTY}
               </td>
-              <td data-testid="total-coefficients">{card.totalCoefficients}</td>
+              <td data-testid="total-coefficients">{coefficientTotal(card.results)}</td>
               <td data-testid="total-points">
                 {card.totalPoints != null ? twoDecimals(card.totalPoints) : EMPTY}
               </td>
@@ -326,9 +326,9 @@ export function SecondaryReportCard({
           Certaines notes n&apos;étaient pas disponibles à la génération de ce bulletin.
         </p>
       )}
-      {hasUncountedCoefficient(card.results) && (
-        <p className={styles.incomplete} data-testid="uncounted-note">
-          {UNCOUNTED_COEFFICIENT_NOTE}
+      {partialAverageNote(card.results) && (
+        <p className={styles.incomplete} data-testid="partial-average-note">
+          {partialAverageNote(card.results)}
         </p>
       )}
 

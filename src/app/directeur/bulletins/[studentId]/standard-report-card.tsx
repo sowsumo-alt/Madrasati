@@ -6,7 +6,7 @@ import { formatDelta, type CardEvolution, type Evolution } from "@/lib/report-ca
 import { cn } from "@/lib/utils";
 import type { OfficialHeaderText, SchoolIdentity } from "@/lib/official-header";
 import { DocumentHeader } from "@/components/documents/document-header";
-import { ReportCardCoefficient, hasUncountedCoefficient, UNCOUNTED_COEFFICIENT_NOTE } from "@/components/documents/report-card-coefficient";
+import { coefficientTotal, partialAverageNote } from "@/components/documents/report-card-coefficient";
 import type { PreviousTermAverage } from "@/lib/report-card-data";
 
 /**
@@ -162,7 +162,7 @@ export function StandardReportCard({
             <tr key={r.subjectName} data-testid="subject-row" data-subject={r.subjectName}>
               <td className="px-3 py-2.5 text-foreground">{r.subjectName}</td>
               <td className="px-3 py-2.5 text-center text-foreground/70" data-testid="coefficient">
-                <ReportCardCoefficient value={r.coefficient} counted={r.average != null} />
+                {r.coefficient}
               </td>
               <td className="px-3 py-2.5 text-center font-medium text-foreground" data-testid="subject-average">
                 {r.average != null ? r.average.toFixed(2) : "—"}
@@ -187,7 +187,7 @@ export function StandardReportCard({
           <tr className="border-y border-border bg-surface-muted/60 font-semibold" data-testid="total-row">
             <td className="px-3 py-2.5 text-foreground">{t("finance.total")}</td>
             <td className="px-3 py-2.5 text-center text-foreground" data-testid="total-coefficients">
-              {card.totalCoefficients}
+              {coefficientTotal(card.results)}
             </td>
             <td className="px-3 py-2.5" />
             <td className="px-3 py-2.5" />
@@ -197,9 +197,9 @@ export function StandardReportCard({
           </tr>
         </tfoot>
       </table>
-      {hasUncountedCoefficient(card.results) && (
-        <p className="mt-1.5 text-[11px] italic text-foreground/50" data-testid="uncounted-note">
-          {UNCOUNTED_COEFFICIENT_NOTE}
+      {partialAverageNote(card.results) && (
+        <p className="mt-1.5 text-[11px] italic text-foreground/50" data-testid="partial-average-note">
+          {partialAverageNote(card.results)}
         </p>
       )}
 
