@@ -6,7 +6,9 @@ import { requireRole } from "@/lib/session";
 import { ROLES } from "@/lib/roles";
 import { CURRENT_YEAR } from "@/lib/school-year";
 import { examGroupKey } from "@/lib/exam-groups";
-import { parseTime } from "@/lib/exams";
+import { parseTime, type ExamKind } from "@/lib/exams";
+import { currentGradingConfig } from "@/lib/grading-config-data";
+import { examKindsForClass } from "@/lib/report-card-compute";
 import {
   examSchema,
   examEditSchema,
@@ -42,6 +44,34 @@ function examDetails(data: ExamEditValues) {
 }
 
 /**
+ * Le type d'examen doit être l'un de ceux que la règle de la classe attend :
+ * pas de devoir au Fondamental ni au Préscolaire, qui ne font que des
+ * compositions (sauf si l'école a changé sa règle dans Paramètres).
+ */
+async function assertKindAllowed(
+  schoolId: string,
+  kind: string,
+  classes: { name: string; level: string }[],
+) {
+  const { config } = await currentGradingConfig(schoolId);
+  for (const c of classes) {
+    const allowed = examKindsForClass(config, c.level, c.name);
+    if (allowed.includes(kind as ExamKind)) continue;
+    throw new Error(
+      `En ${c.name}, la règle de calcul n'attend que : ${allowed.map((k) => KIND_LABELS[k]).join(", ")}. ` +
+        "Choisissez l'un de ces types, ou changez la règle dans Paramètres.",
+    );
+  }
+}
+
+const KIND_LABELS: Record<ExamKind, string> = {
+  DEVOIR: "Devoir",
+  CONTROLE: "Contrôle",
+  INTERROGATION: "Interrogation",
+  COMPOSITION: "Composition",
+};
+
+/**
  * Planifie un examen pour une ou plusieurs classes, et une ou plusieurs
  * matières, en une seule opération — une composition se crée ainsi pour
  * toutes les matières de toutes les classes d'un coup.
@@ -71,6 +101,7 @@ export async function createExam(values: ExamFormValues): Promise<CreateExamResu
       select: {
         id: true,
         name: true,
+        level: true,
         classSubjects: { where: { subjectId: { in: subjectIds } }, select: { subjectId: true } },
       },
     }),
@@ -79,6 +110,7 @@ export async function createExam(values: ExamFormValues): Promise<CreateExamResu
       select: { id: true, name: true },
     }),
   ]);
+  await assertKindAllowed(user.schoolId, data.kind, classes);
   if (classes.length !== classIds.length) {
     throw new Error("Une des classes sélectionnées est introuvable.");
   }
@@ -204,6 +236,14 @@ export async function updateExam(
   const parsedScope = examScopeSchema.parse(scope);
 
   const { ids } = await examsInScope(user.schoolId, examId, parsedScope);
+
+  // Un type changé doit convenir à la règle de chaque classe touchée ; un
+  // examen qui garde son type n'est pas contrôlé (rien ne change pour lui).
+  const retyped = await prisma.exam.findMany({
+    where: { id: { in: ids }, schoolId: user.schoolId, OR: [{ kind: null }, { kind: { not: data.kind } }] },
+    select: { classRoom: { select: { name: true, level: true } } },
+  });
+  if (retyped.length > 0) await assertKindAllowed(user.schoolId, data.kind, retyped.map((e) => e.classRoom));
 
   await prisma.exam.updateMany({
     where: { id: { in: ids }, schoolId: user.schoolId },

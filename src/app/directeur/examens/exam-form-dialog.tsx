@@ -35,7 +35,7 @@ import { FormSection } from "@/components/forms/form-section";
 import { FormField, IconInput } from "@/components/forms/form-field";
 import { useLanguage } from "@/lib/i18n/language-provider";
 import type { TranslationKey } from "@/lib/i18n/dictionaries";
-import { EXAM_KINDS, defaultTermForDate } from "@/lib/exams";
+import { EXAM_KINDS, defaultTermForDate, type ExamKind } from "@/lib/exams";
 import { minutesToTime } from "@/lib/dashboard-data";
 import { examSchema, TERMS, type ExamFormValues, type ExamScope } from "./schema";
 import { createExam, updateExam } from "./actions";
@@ -45,6 +45,11 @@ import { ClassMultiSelect } from "./exam-form/class-multi-select";
 export interface ExamClassOption {
   id: string;
   name: string;
+  /**
+   * Types d'examens que la règle de son cycle attend : la composition seule
+   * au Fondamental et au Préscolaire par défaut (voir examKindsFor).
+   */
+  kinds: ExamKind[];
   /** Matières de la classe, avec le coefficient appliqué sur son bulletin. */
   subjects: { id: string; name: string; coefficient: number }[];
 }
@@ -180,6 +185,30 @@ export function ExamFormDialog({
     const kept = subjectIds.filter((id) => commonSubjects.some((s) => s.id === id));
     if (kept.length !== subjectIds.length) setValue("subjectIds", kept);
   }, [isEdit, commonSubjects, subjectIds, setValue]);
+
+  /**
+   * Types proposés : ceux que la règle de **chaque** classe cochée attend.
+   * Une classe du Fondamental ne fait que des compositions : avec elle, seule
+   * la composition reste, et elle est choisie d'office. En modification, le
+   * type actuel reste proposé, pour ne rien changer en silence.
+   */
+  const kindOptions = useMemo(() => {
+    const selected = classes.filter((c) => classIds.includes(c.id));
+    const allowed = EXAM_KINDS.filter((k) => selected.every((c) => c.kinds.includes(k)));
+    const current = editTarget?.kind;
+    return current && !allowed.includes(current as ExamKind) && (EXAM_KINDS as readonly string[]).includes(current)
+      ? EXAM_KINDS.filter((k) => k === current || allowed.includes(k))
+      : allowed;
+  }, [classes, classIds, editTarget]);
+
+  useEffect(() => {
+    if (isEdit) return;
+    if (kindOptions.length === 1 && kind !== kindOptions[0]) {
+      setValue("kind", kindOptions[0], { shouldValidate: true });
+    } else if (kind && !kindOptions.includes(kind as ExamKind)) {
+      setValue("kind", "");
+    }
+  }, [isEdit, kindOptions, kind, setValue]);
 
   // Une composition porte d'ordinaire sur toutes les matières : on les coche
   // d'office quand le directeur choisit ce type, sans l'empêcher d'en retirer.
@@ -354,7 +383,7 @@ export function ExamFormDialog({
                     </span>
                   </SelectTrigger>
                   <SelectContent>
-                    {EXAM_KINDS.map((k) => (
+                    {kindOptions.map((k) => (
                       <SelectItem key={k} value={k}>
                         {t(`exams.kind.${k}` as TranslationKey)}
                       </SelectItem>

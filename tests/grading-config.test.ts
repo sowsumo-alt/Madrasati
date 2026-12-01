@@ -95,8 +95,10 @@ test("un examen rejoint le bloc qui accepte son type, sinon le bloc attrape-tout
   assert.equal(partForKind(secondary, "DEVOIR")?.id, "devoir");
   assert.equal(partForKind(secondary, "CONTROLE")?.id, "devoir");
   assert.equal(partForKind(secondary, "COMPOSITION")?.id, "composition");
-  // Le Fondamental n'a qu'un bloc, sans type coché : il prend tout.
-  assert.equal(partForKind(fundamental, "COMPOSITION")?.id, "toutes");
+  // Le Fondamental n'a qu'un bloc, la composition, qui prend aussi les
+  // devoirs déjà saisis.
+  assert.equal(partForKind(fundamental, "COMPOSITION")?.id, "composition");
+  assert.equal(partForKind(fundamental, "DEVOIR")?.id, "composition");
 });
 
 test("modèle annuel par défaut : meilleur devoir × 3 + compositions × 1, × 2, × 3, ÷ 9", () => {

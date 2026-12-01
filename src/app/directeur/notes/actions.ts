@@ -7,7 +7,7 @@ import { requireRole } from "@/lib/session";
 import { ROLES } from "@/lib/roles";
 import { assertSubjectAccess, getTeacherScope } from "@/lib/teacher-scope";
 import { schoolLevelOf } from "@/lib/grading";
-import { partForKind, type FormulaPart } from "@/lib/grading-config";
+import { newExamKindOf, partForKind, type FormulaPart } from "@/lib/grading-config";
 import { currentGradingConfig } from "@/lib/grading-config-data";
 import { examKindOf, formulaFor } from "@/lib/report-card-compute";
 import { isNewColumn, newColumnPart, parseCell } from "@/lib/grade-sheet";
@@ -153,14 +153,18 @@ export async function saveGradeSheet(input: GradeSheetInput) {
     const rank = countOf(part) + (created.get(part.id) ?? 0) + 1;
     created.set(part.id, (created.get(part.id) ?? 0) + 1);
     const name = part.examTitle ?? part.label;
+    const kind = newExamKindOf(part);
     writes.push(
       prisma.exam.create({
         data: {
           ...common,
           // Une note seule dans son bloc porte le nom du trimestre
           // (« Composition Trimestre 1 ») ; au-delà, elle est numérotée.
-          title: rank === 1 && part.multiple === "LAST" ? `${name} ${data.term}` : `${name} ${rank}`,
-          kind: part.kinds[0] ?? "DEVOIR",
+          title:
+            rank === 1 && (part.multiple === "LAST" || kind === "COMPOSITION")
+              ? `${name} ${data.term}`
+              : `${name} ${rank}`,
+          kind,
           grades: { create: toGrades(list) },
         },
       }),

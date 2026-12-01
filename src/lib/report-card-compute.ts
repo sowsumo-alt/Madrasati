@@ -20,12 +20,14 @@ import {
   computeSubjectAverage,
   cumulativeTermFormula,
   defaultGradingConfig,
+  examKindsFor,
   partForExam,
   TERM_LABELS,
   type Formula,
   type GradingConfig,
   type PartResult,
 } from "@/lib/grading-config";
+import type { ExamKind } from "@/lib/exams";
 
 /**
  * Calcul des bulletins d'une classe à partir de données déjà chargées — sans
@@ -144,6 +146,14 @@ export function formulaFor(
   const secondary = gradingSchemeFor(level) === "SECONDARY";
   if (annual) return secondary ? config.annual.secondary : config.annual.fundamental;
   return secondary ? config.secondary : config.fundamental;
+}
+
+/**
+ * Types d'examens proposés pour une classe, d'après la règle de son cycle :
+ * au Fondamental et au Préscolaire par défaut, la composition seule.
+ */
+export function examKindsForClass(config: GradingConfig, classLevel: string, className: string): ExamKind[] {
+  return examKindsFor(formulaFor(config, schoolLevelOf(classLevel, className)));
 }
 
 function mean(values: number[]): number | null {

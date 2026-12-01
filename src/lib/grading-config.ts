@@ -43,6 +43,12 @@ export interface FormulaPart {
   /** Nom donné aux examens créés depuis la grille : « Devoir 3 ». */
   examTitle?: string;
   /**
+   * Type des examens créés pour ce bloc, depuis la grille comme depuis
+   * Examens : « COMPOSITION » au Fondamental, qui ne fait pas de devoirs.
+   * Absent : le premier type coché du bloc, sinon Devoir (voir newExamKindOf).
+   */
+  examKind?: ExamKind;
+  /**
    * Cases de ce bloc sur la feuille de notes papier (lib/mark-sheet.ts) :
    * 2 pour une école à deux devoirs. Absent : 1 pour un bloc qui ne garde
    * que la dernière note (la composition), 3 pour les autres.
@@ -170,27 +176,64 @@ export function defaultGradingConfig(): GradingConfig {
       ],
       divisor: { mode: "AUTO" },
     },
-    // Le Fondamental garde le calcul d'origine de Madrasati — la moyenne
-    // simple de toutes les notes de la matière — tant qu'un vrai bulletin du
-    // primaire n'a pas été fourni. Exprimé ici comme une règle ordinaire, que
-    // le directeur peut donc changer lui aussi.
     fundamental: {
-      parts: [
-        {
-          id: "toutes",
-          label: "Toutes les notes",
-          kinds: [],
-          weight: 1,
-          multiple: "AVERAGE",
-          required: true,
-          examTitle: "Note",
-        },
-      ],
+      parts: [fundamentalCompositionPart()],
       divisor: { mode: "AUTO" },
     },
     annual: defaultAnnualConfig(),
     mentions: { ...DEFAULT_MENTIONS },
   };
+}
+
+/**
+ * Le Fondamental et le Préscolaire ne font pas de devoirs : une composition
+ * par matière et par trimestre, et c'est elle la moyenne. Les notes créées
+ * — depuis la grille comme depuis Examens — sont donc des compositions.
+ *
+ * Le bloc prend pourtant tous les types (kinds vide) et en fait la moyenne,
+ * comme l'ancien bloc « Toutes les notes » qu'il remplace : une note déjà
+ * saisie comme devoir compte toujours, et aucun bulletin déjà calculé ne
+ * change. Une école dont le Fondamental fait des devoirs change cette règle
+ * dans Paramètres.
+ */
+export function fundamentalCompositionPart(): FormulaPart {
+  return {
+    id: "composition",
+    label: "Composition",
+    kinds: [],
+    weight: 1,
+    multiple: "AVERAGE",
+    required: true,
+    columnLabel: "Composition",
+    columnLabelAr: "التأليف",
+    examTitle: "Composition",
+    examKind: "COMPOSITION",
+    sheetCount: 1,
+  };
+}
+
+/**
+ * Type d'un examen créé pour ce bloc : celui que le bloc demande (examKind)
+ * s'il l'accepte, sinon son premier type coché, sinon Devoir.
+ */
+export function newExamKindOf(part: Pick<FormulaPart, "kinds" | "examKind">): ExamKind {
+  if (part.examKind && (part.kinds.length === 0 || part.kinds.includes(part.examKind))) return part.examKind;
+  return part.kinds[0] ?? "DEVOIR";
+}
+
+/**
+ * Types d'examens qu'une règle attend, ceux que l'on propose à la création
+ * d'un examen : au Fondamental par défaut, la composition seule. Un bloc qui
+ * prend tous les types sans en demander un en particulier les ouvre tous.
+ */
+export function examKindsFor(formula: Formula): ExamKind[] {
+  const kinds = new Set<ExamKind>();
+  for (const part of formula.parts) {
+    if (part.kinds.length > 0) part.kinds.forEach((k) => kinds.add(k));
+    else if (part.examKind) kinds.add(part.examKind);
+    else return [...EXAM_KINDS];
+  }
+  return EXAM_KINDS.filter((k) => kinds.has(k));
 }
 
 /** En-têtes arabes des compositions du bulletin annuel officiel. */
@@ -273,6 +316,7 @@ const partSchema = z.object({
   columnLabel: z.string().trim().max(60).optional(),
   columnLabelAr: z.string().trim().max(60).optional(),
   examTitle: z.string().trim().max(60).optional(),
+  examKind: z.enum(EXAM_KINDS).optional(),
   sheetCount: z.number().int().min(1).max(10).optional(),
   term: z.string().trim().max(40).optional(),
   perTerm: z.enum(MULTI_RULES).optional(),
@@ -326,7 +370,7 @@ export function parseGradingConfig(
   value: unknown,
   options: { cumulativeWhenMissing?: boolean } = {},
 ): GradingConfig {
-  const upgraded = upgradeAnnual(value) as { annual?: Record<string, unknown> } | null;
+  const upgraded = upgradeFundamental(upgradeAnnual(value)) as { annual?: Record<string, unknown> } | null;
   if (
     options.cumulativeWhenMissing === false &&
     upgraded?.annual &&
@@ -395,6 +439,39 @@ function renameAnnualColumns<T>(original: T): T {
       part.columnLabelAr = COMPO_AR[n - 1] ?? part.columnLabelAr;
     }
   });
+  return config;
+}
+
+/**
+ * Règle du Fondamental enregistrée avec l'ancien modèle par défaut (un seul
+ * bloc « Toutes les notes »), que l'école n'a pas modifié : elle devient le
+ * bloc « Composition ». Le calcul est le même (tous les types, moyenne) ;
+ * seules les notes créées ensuite deviennent des compositions. Un bloc que
+ * l'école a changé elle-même n'est jamais touché.
+ */
+function upgradeFundamental(value: unknown): unknown {
+  if (!value || typeof value !== "object") return value;
+  const parts = (value as { fundamental?: { parts?: unknown } }).fundamental?.parts;
+  if (!Array.isArray(parts) || parts.length !== 1) return value;
+  const part = parts[0] as Record<string, unknown>;
+  const untouched =
+    part.id === "toutes" &&
+    part.label === "Toutes les notes" &&
+    Array.isArray(part.kinds) &&
+    part.kinds.length === 0 &&
+    part.weight === 1 &&
+    part.multiple === "AVERAGE" &&
+    part.required === true &&
+    (part.examTitle === undefined || part.examTitle === "Note") &&
+    part.columnLabel === undefined &&
+    part.columnLabelAr === undefined &&
+    part.sheetCount === undefined &&
+    part.examKind === undefined &&
+    part.term === undefined &&
+    part.perTerm === undefined;
+  if (!untouched) return value;
+  const config = structuredClone(value) as { fundamental: { parts: unknown[] } };
+  config.fundamental.parts = [fundamentalCompositionPart()];
   return config;
 }
 

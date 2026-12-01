@@ -491,7 +491,11 @@ export function GradingRuleCard({
                     })}
                   </div>
                   {part.kinds.length === 0 && (
-                    <p className="text-xs text-foreground/50">{t("grading.allKinds")}</p>
+                    <p className="text-xs text-foreground/50" data-testid="grading-kinds-hint">
+                      {part.examKind
+                        ? t("grading.examKindHint").replace("{kind}", t(`exams.kind.${part.examKind}` as TranslationKey))
+                        : t("grading.allKinds")}
+                    </p>
                   )}
                 </div>
               </div>

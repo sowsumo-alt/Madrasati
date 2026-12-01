@@ -1,6 +1,8 @@
 import { requireRole } from "@/lib/session";
 import { ROLES } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
+import { currentGradingConfig } from "@/lib/grading-config-data";
+import { examKindsForClass } from "@/lib/report-card-compute";
 import { FEATURES, schoolHasFeature } from "@/lib/plans";
 import { ExamsView } from "./exams-view";
 import type { ExamClassOption } from "./exam-form-dialog";
@@ -18,7 +20,7 @@ export default async function ExamsPage({
   // retrouver la bonne ligne au milieu de la liste.
   const { exam: initialExamId } = await searchParams;
 
-  const [exams, classes, students, school] = await Promise.all([
+  const [exams, classes, students, school, rule] = await Promise.all([
     prisma.exam.findMany({
       // Les examens de l'année écoulée n'ont rien à faire ici. Sans ce filtre,
       // la page proposait encore ceux de l'an dernier : le directeur y
@@ -54,6 +56,7 @@ export default async function ExamsPage({
       },
     }),
     prisma.school.findUnique({ where: { id: user.schoolId }, select: { name: true, plan: true, subscriptionStatus: true } }),
+    currentGradingConfig(user.schoolId),
   ]);
 
   const bilingual = schoolHasFeature(school, FEATURES.BILINGUAL_MESSAGES);
@@ -61,6 +64,7 @@ export default async function ExamsPage({
   const classOptions: ExamClassOption[] = classes.map((c) => ({
     id: c.id,
     name: c.name,
+    kinds: examKindsForClass(rule.config, c.level, c.name),
     subjects: c.classSubjects.map((cs) => ({
       id: cs.subject.id,
       name: cs.subject.name,

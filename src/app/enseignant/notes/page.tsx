@@ -1,6 +1,8 @@
 import { requireRole } from "@/lib/session";
 import { ROLES } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
+import { currentGradingConfig } from "@/lib/grading-config-data";
+import { examKindsForClass } from "@/lib/report-card-compute";
 import { getTeacherScope, teacherSubjectAccess } from "@/lib/teacher-scope";
 import { FEATURES, schoolHasFeature } from "@/lib/plans";
 import { ExamsView } from "@/app/directeur/examens/exams-view";
@@ -20,7 +22,7 @@ export default async function TeacherGradesPage({
   // principal) : les examens et les notes d'un collègue ne lui sont pas montrés.
   const access = await teacherSubjectAccess(scope?.teacher.id ?? "", classIds);
 
-  const [exams, classes, students, school] = await Promise.all([
+  const [exams, classes, students, school, rule] = await Promise.all([
     prisma.exam.findMany({
       where: { schoolId: user.schoolId, classId: { in: classIds }, ...access.examWhere },
       orderBy: [{ date: "desc" }, { startMinutes: "asc" }],
@@ -51,6 +53,7 @@ export default async function TeacherGradesPage({
       },
     }),
     prisma.school.findUnique({ where: { id: user.schoolId }, select: { name: true, plan: true, subscriptionStatus: true } }),
+    currentGradingConfig(user.schoolId),
   ]);
 
   const bilingual = schoolHasFeature(school, FEATURES.BILINGUAL_MESSAGES);
@@ -58,6 +61,7 @@ export default async function TeacherGradesPage({
   const classOptions: ExamClassOption[] = classes.map((c) => ({
     id: c.id,
     name: c.name,
+    kinds: examKindsForClass(rule.config, c.level, c.name),
     subjects: c.classSubjects.filter((cs) => access.allows(c.id, cs.subject.id)).map((cs) => ({
       id: cs.subject.id,
       name: cs.subject.name,

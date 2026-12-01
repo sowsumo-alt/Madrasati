@@ -17,7 +17,7 @@ import { useLanguage } from "@/lib/i18n/language-provider";
 import type { TranslationKey } from "@/lib/i18n/dictionaries";
 import { cn } from "@/lib/utils";
 import { onTwenty } from "@/lib/grading";
-import { computeSubjectAverage, describeFormula, type MultiRule } from "@/lib/grading-config";
+import { computeSubjectAverage, describeFormula, examKindsFor, type MultiRule } from "@/lib/grading-config";
 import { cellKey, formatCell, isNewColumn, newColumnKey, parseCell } from "@/lib/grade-sheet";
 import type { GradeSheetData } from "@/lib/grade-sheet-data";
 import { TERMS } from "@/app/directeur/examens/schema";
@@ -64,6 +64,12 @@ export function GradeSheetView({
   const [, startTransition] = useTransition();
 
   const selectedClass = data.classes.find((c) => c.id === data.classId) ?? null;
+  // Fondamental et Préscolaire par défaut : pas de devoirs, la composition
+  // seule fait la moyenne. Les textes de la page le disent.
+  const compositionOnly = useMemo(() => {
+    const kinds = examKindsFor(data.formula);
+    return kinds.length === 1 && kinds[0] === "COMPOSITION";
+  }, [data.formula]);
   const selectedSubject = data.subjects.find((s) => s.id === data.subjectId) ?? null;
 
   const shortDate = useMemo(
@@ -237,7 +243,9 @@ export function GradeSheetView({
           </span>
           <div className="min-w-0">
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{t("grades.title")}</h1>
-            <p className="mt-0.5 text-sm text-foreground/60">{t("grades.subtitle")}</p>
+            <p className="mt-0.5 text-sm text-foreground/60">
+              {t(compositionOnly ? "grades.subtitleComposition" : "grades.subtitle")}
+            </p>
           </div>
           {settingsHref && (
             <Link
@@ -309,7 +317,8 @@ export function GradeSheetView({
                 {t(levelKey)}
               </span>
               <span className="text-foreground/60" data-testid="grading-formula">
-                {t("grades.subjectAverage")} = {describeFormula(data.formula, ruleLabels)}
+                {t("grades.subjectAverage")} ={" "}
+                {compositionOnly ? t("grades.compositionRule") : describeFormula(data.formula, ruleLabels)}
               </span>
               {selectedSubject && (
                 <span className="ms-auto rounded-full border border-border px-3 py-1 text-foreground/70">
@@ -455,7 +464,7 @@ export function GradeSheetView({
               </div>
               <p className="flex gap-2 border-t border-border bg-amber-50/60 px-5 py-3 text-xs leading-relaxed text-amber-900/80">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                {t("grades.hint")}{" "}
+                {t(compositionOnly ? "grades.hintComposition" : "grades.hint")}{" "}
                 <Link href={examsHref} className="font-semibold underline">
                   {t("grades.goToExams")}
                 </Link>
