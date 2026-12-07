@@ -11,6 +11,7 @@ import { getTranslations } from "@/lib/i18n/server";
 import { ensureSessions, loadTimesheetSchool } from "@/lib/timesheet-data";
 import { effectiveStatus, startOfDayUtc } from "@/lib/timesheet";
 import { CheckInCard, type TodaySession } from "@/components/timesheet/check-in-card";
+import { pushPublicKey } from "@/lib/check-in-push";
 
 const DAY_LABELS = ["", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
 
@@ -20,7 +21,13 @@ function minutesToTime(minutes: number) {
   return `${h}:${m}`;
 }
 
-export default async function TeacherHome() {
+export default async function TeacherHome({
+  searchParams,
+}: {
+  searchParams: Promise<{ alarme?: string }>;
+}) {
+  // Ouvert depuis une alarme du pointage (notification touchée).
+  const alarmOnLoad = (await searchParams).alarme === "1";
   const user = await requireRole(ROLES.TEACHER);
   const scope = await getTeacherScope(user.id, user.schoolId);
   const { t } = await getTranslations();
@@ -109,7 +116,13 @@ export default async function TeacherHome() {
         <p className="mt-1 text-sm text-foreground/60">{t("teacherHome.subtitle")}</p>
       </div>
 
-      {todaySessions && <CheckInCard sessions={todaySessions} serverNow={now.toISOString()} rule={timesheet?.checkInRule} />}
+      {todaySessions && <CheckInCard
+          sessions={todaySessions}
+          serverNow={now.toISOString()}
+          rule={timesheet?.checkInRule}
+          pushKey={pushPublicKey()}
+          alarmOnLoad={alarmOnLoad}
+        />}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatTile label="Mes classes" value={String(classes.length)} icon={Users} tone="primary" />

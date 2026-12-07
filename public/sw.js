@@ -90,3 +90,50 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(fetch(request).catch(() => caches.match(OFFLINE_URL)));
   }
 });
+
+// — Alarmes du pointage (notifications push) ——————————————————————————
+// Le serveur envoie l'alarme à l'heure d'ouverture du pointage d'un cours :
+// le téléphone sonne et vibre même verrouillé. Toucher la notification ouvre
+// Madrasati sur « Mes séances d'aujourd'hui ».
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: "Madrasati", body: event.data ? event.data.text() : "" };
+  }
+  const title = data.title || "Madrasati — pointage";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || "",
+      tag: data.tag || "pointage",
+      // Une nouvelle alarme pour le même cours sonne à nouveau.
+      renotify: true,
+      // Reste affichée jusqu'à ce que l'enseignant la touche.
+      requireInteraction: true,
+      // Vibration longue, comme une alarme.
+      vibrate: [500, 200, 500, 200, 500, 200, 800],
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: data.url || "/enseignant", kind: data.kind || "OPEN" },
+      actions: [{ action: "open", title: "Pointer maintenant" }],
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || "/enseignant", self.location.origin);
+  url.searchParams.set("alarme", "1");
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      for (const w of windows) {
+        if (new URL(w.url).origin === self.location.origin && "focus" in w) {
+          w.navigate(url.href).catch(() => {});
+          return w.focus();
+        }
+      }
+      return self.clients.openWindow(url.href);
+    }),
+  );
+});

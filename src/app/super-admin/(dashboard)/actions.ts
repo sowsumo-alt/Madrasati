@@ -12,6 +12,7 @@ import {
 } from "@/lib/plans";
 import { timesheetSwitchData } from "@/lib/timesheet";
 import { TIMESHEET_MODES, timesheetModeData } from "@/lib/timesheet-access";
+import { forgetReminders } from "@/lib/check-in-push";
 
 /** Change la formule d'une école — n'active jamais rien de plus : c'est le
  *  statut d'abonnement (voir changeSubscriptionStatus/markAsPaid) qui décide
@@ -42,6 +43,7 @@ export async function setTimesheetModule(schoolId: string, mode: string) {
     where: { id: schoolId },
     data: { ...timesheetSwitchData(m !== "OFF", school.timesheetStartDate, now), ...timesheetModeData(m, now) },
   });
+  forgetReminders();
   revalidatePath("/super-admin");
 }
 

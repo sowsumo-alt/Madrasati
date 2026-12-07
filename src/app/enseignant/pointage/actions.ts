@@ -8,6 +8,7 @@ import { ROLES } from "@/lib/roles";
 import { UserError, asResult } from "@/lib/user-error";
 import { assertTimesheetEnabled, teacherOfUser } from "@/lib/timesheet-data";
 import { checkInResult, checkInWindow, checkPosition, hm, isCheckInOpen } from "@/lib/timesheet";
+import { forgetReminders, pushToUser } from "@/lib/check-in-push";
 
 const positionSchema = z.object({
   latitude: z.number().finite().min(-90).max(90),
@@ -89,5 +90,60 @@ export async function markTeacherNotificationsRead() {
     });
     revalidatePath("/enseignant", "layout");
     return {};
+  });
+}
+
+const subscriptionSchema = z.object({
+  endpoint: z.string().url().max(1000),
+  keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
+});
+
+/**
+ * « Alarmes sur ce téléphone » : le téléphone de l'enseignant reçoit les
+ * alarmes du pointage, même verrouillé. Un même téléphone n'est enregistré
+ * qu'une fois ; s'il passe à un autre compte, il le suit.
+ */
+export async function savePushSubscription(subscription: unknown) {
+  return asResult(async () => {
+    const user = await requireRole(ROLES.TEACHER);
+    await assertTimesheetEnabled(user.schoolId);
+    const parsed = subscriptionSchema.safeParse(subscription);
+    if (!parsed.success) throw new UserError("Ce téléphone n'a pas donné d'adresse d'alarme valable. Réessayez.");
+    const { endpoint, keys } = parsed.data;
+    await prisma.pushSubscription.upsert({
+      where: { endpoint },
+      create: { schoolId: user.schoolId, userId: user.id, endpoint, p256dh: keys.p256dh, auth: keys.auth },
+      update: { schoolId: user.schoolId, userId: user.id, p256dh: keys.p256dh, auth: keys.auth },
+    });
+    forgetReminders();
+    return {};
+  });
+}
+
+/** Couper les alarmes sur ce téléphone. */
+export async function removePushSubscription(endpoint: string) {
+  return asResult(async () => {
+    const user = await requireRole(ROLES.TEACHER);
+    const value = z.string().max(1000).parse(endpoint);
+    await prisma.pushSubscription.deleteMany({ where: { endpoint: value, userId: user.id } });
+    forgetReminders();
+    return {};
+  });
+}
+
+/** « Tester l'alarme » : une alarme tout de suite sur les téléphones de l'enseignant. */
+export async function sendTestAlarm() {
+  return asResult(async () => {
+    const user = await requireRole(ROLES.TEACHER);
+    await assertTimesheetEnabled(user.schoolId);
+    const delivered = await pushToUser(user.id, {
+      title: "⏰ Test de l'alarme Madrasati",
+      body: "Les alarmes du pointage arriveront comme celle-ci, même téléphone verrouillé.",
+      tag: "pointage-test",
+      url: "/enseignant",
+      kind: "TEST",
+    });
+    if (delivered === 0) throw new UserError("Aucun téléphone n'a reçu l'alarme. Réactivez les alarmes sur ce téléphone.");
+    return { delivered };
   });
 }

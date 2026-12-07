@@ -139,6 +139,7 @@ model School {
   sessionChanges       TeachingSessionChange[]
   payAdjustments       TeacherPayAdjustment[]
   timesheetMonths      TimesheetMonth[]
+  pushSubscriptions    PushSubscription[]
   teacherNotifications TeacherNotification[]
 
   @@map("schools")
@@ -257,9 +258,10 @@ model User {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  teacherProfile Teacher?
-  parentProfile  Parent?
-  activityLogs   ActivityLog[]
+  teacherProfile    Teacher?
+  parentProfile     Parent?
+  activityLogs      ActivityLog[]
+  pushSubscriptions PushSubscription[]
 
   @@index([schoolId])
   @@map("users")
@@ -1179,4 +1181,35 @@ model TeacherNotification {
 
   @@index([teacherId, createdAt])
   @@map("teacher_notifications")
+}
+
+/// Téléphone d'un enseignant qui a accepté les alarmes du pointage (Web Push) :
+/// l'alarme sonne même téléphone verrouillé. Un abonnement par appareil ;
+/// supprimé quand le téléphone le refuse (désinstallé, permission retirée).
+model PushSubscription {
+  id        String   @id @default(cuid())
+  schoolId  String
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([schoolId])
+  @@map("push_subscriptions")
+}
+
+/// Alarme de pointage déjà envoyée (« enseignant|début du cours|OPEN » ou
+/// « …|CLOSING ») : chaque alarme ne part qu'une fois, même si l'appel
+/// minute par minute arrive deux fois. Effacé après deux jours.
+model CheckInReminder {
+  key      String   @id
+  schoolId String
+  sentAt   DateTime @default(now())
+
+  @@index([sentAt])
+  @@map("check_in_reminders")
 }

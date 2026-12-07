@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { forgetReminders } from "@/lib/check-in-push";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
 import { ROLES } from "@/lib/roles";
@@ -476,6 +477,8 @@ export async function saveTimesheetSettings(values: TimesheetSettingsValues) {
     });
     refresh();
     revalidatePath("/directeur/parametres");
+    // Les heures des alarmes suivent les nouvelles minutes.
+    forgetReminders();
     return {};
   });
 }

@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CheckCircle2, Loader2, MapPin, Volume2, VolumeX } from "lucide-react";
+import { AlarmClock, CheckCircle2, Loader2, MapPin, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SessionStatusBadge } from "@/components/timesheet/status-badge";
+import { AlarmSettings } from "@/components/timesheet/alarm-settings";
 import { checkIn } from "@/app/enseignant/pointage/actions";
 import { dueCheckInSound, isSoundEnabled, playCheckInSound, setSoundEnabled, unlockSound } from "@/lib/check-in-sound";
 import { checkInPhase, checkInWindow, countdownLabel, DEFAULT_CHECK_IN_RULE, describeCheckInRule, effectiveStatus, hm, isCheckInOpen, type CheckInRule, type SessionStatus } from "@/lib/timesheet";
@@ -50,10 +52,16 @@ export function CheckInCard({
   sessions,
   serverNow,
   rule = DEFAULT_CHECK_IN_RULE,
+  pushKey = null,
+  alarmOnLoad = false,
 }: {
   sessions: TodaySession[];
   serverNow: string;
   rule?: CheckInRule;
+  /** Clé publique des alarmes (Web Push) ; null : alarmes non configurées. */
+  pushKey?: string | null;
+  /** Ouvert depuis une alarme (notification touchée) : l'écran d'alarme s'affiche. */
+  alarmOnLoad?: boolean;
 }) {
   const router = useRouter();
   const [offset] = useState(() => new Date(serverNow).getTime() - Date.now());
@@ -84,6 +92,30 @@ export function CheckInCard({
     if (on) playCheckInSound("success");
   }
 
+  // Écran d'alarme : le cours dont le pointage vient de s'ouvrir (ou va fermer).
+  const [alarm, setAlarm] = useState<{ sessionId: string; kind: "open" | "closing" } | null>(null);
+  useEffect(() => {
+    if (!alarmOnLoad) return;
+    // Ouvert depuis la notification : le cours à pointer maintenant, s'il y en a un.
+    const open = sessions.find((s) => s.status === "PENDING" && isCheckInOpen(new Date(s.startsAt), new Date(serverNow), rule));
+    if (open) setAlarm({ sessionId: open.id, kind: "open" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // L'alarme sonne toutes les 4 s pendant 1 min au plus, tant qu'elle est affichée.
+  useEffect(() => {
+    if (!alarm) return;
+    playCheckInSound("alarm");
+    let rings = 1;
+    const timer = setInterval(() => {
+      if (++rings > 15) {
+        clearInterval(timer);
+        return;
+      }
+      playCheckInSound("alarm");
+    }, 4_000);
+    return () => clearInterval(timer);
+  }, [alarm]);
+
   // À chaque battement : son quand le pointage d'une séance s'ouvre, puis 5 min avant qu'il ferme.
   const previousTick = useRef(now);
   useEffect(() => {
@@ -95,7 +127,8 @@ export function CheckInCard({
       const startsAt = new Date(s.startsAt);
       const sound = dueCheckInSound(checkInWindow(startsAt, rule), previous, now);
       if (!sound) continue;
-      playCheckInSound(sound);
+      // L'écran d'alarme s'ouvre et sonne jusqu'à ce que l'enseignant pointe ou l'arrête.
+      setAlarm({ sessionId: s.id, kind: sound });
       const { closesAt } = checkInWindow(startsAt, rule);
       toast(
         sound === "open"
@@ -123,6 +156,7 @@ export function CheckInCard({
       }
       playCheckInSound("success");
       setDone((d) => ({ ...d, [session.id]: { status: result.status, lateMinutes: result.lateMinutes, checkedInAt: result.at } }));
+      setAlarm(null);
       toast.success(
         result.status === "LATE"
           ? `Pointé à ${hm(new Date(result.at))} — retard de ${result.lateMinutes} min.`
@@ -211,7 +245,56 @@ export function CheckInCard({
           })}
         </ul>
       )}
+      <AlarmSettings publicKey={pushKey} />
       <p className="mt-3 text-xs text-foreground/55" data-testid="check-in-rule">{describeCheckInRule(rule)}</p>
+      {alarm &&
+        (() => {
+          const given = sessions.find((x) => x.id === alarm.sessionId);
+          if (!given) return null;
+          const s = { ...given, ...done[given.id] };
+          const startsAt = new Date(s.startsAt);
+          const { closesAt } = checkInWindow(startsAt, rule);
+          const open = s.status === "PENDING" && isCheckInOpen(startsAt, now, rule);
+          // Par-dessus toute la page (barre du haut comprise), hors de la carte.
+          return createPortal(
+            <div
+              className="fixed inset-0 z-[1000] flex flex-col items-center justify-center gap-4 overflow-y-auto bg-primary-900 p-6 text-center text-white"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="alarm-title"
+              data-testid="check-in-alarm"
+            >
+              <AlarmClock className="h-16 w-16 shrink-0 animate-bounce" />
+              <div>
+                <p id="alarm-title" className="text-2xl font-bold">
+                  {alarm.kind === "open" ? "C'est l'heure de pointer" : "Le pointage va fermer"}
+                </p>
+                <p className="mt-2 text-lg text-white/85">
+                  {s.className} · {s.subjectName} · {hm(startsAt)}
+                </p>
+                <p className="mt-1 text-sm text-white/70">Pointage ouvert jusqu&apos;à {hm(closesAt)}</p>
+              </div>
+              <div className="w-full max-w-sm rounded-xl bg-white/10 px-4 py-2">
+                <Countdown startsAt={startsAt} now={now} rule={rule} />
+              </div>
+              <div className="flex w-full max-w-sm flex-col gap-3">
+                <Button
+                  className="h-16 w-full bg-white text-lg font-bold text-primary-900 hover:bg-white/90"
+                  disabled={!open || busy !== null}
+                  onClick={() => pointer(s)}
+                  data-testid="alarm-check-in"
+                >
+                  {busy === s.id ? <Loader2 className="h-5 w-5 animate-spin" /> : <MapPin className="h-5 w-5" />}
+                  Je suis en classe
+                </Button>
+                <button type="button" className="h-12 rounded-xl border border-white/40 text-base font-medium" onClick={() => setAlarm(null)} data-testid="alarm-stop">
+                  Arrêter l&apos;alarme
+                </button>
+              </div>
+            </div>,
+            document.body,
+          );
+        })()}
     </section>
   );
 }

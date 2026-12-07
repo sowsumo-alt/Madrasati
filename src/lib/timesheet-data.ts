@@ -94,7 +94,7 @@ export async function teacherOfUser(userId: string, schoolId: string) {
   });
 }
 
-async function plannedSlots(schoolId: string): Promise<PlannedSlot[]> {
+export async function plannedSlots(schoolId: string): Promise<PlannedSlot[]> {
   const slots = await prisma.scheduleSlot.findMany({
     where: { classRoom: { schoolId, ...CURRENT_YEAR } },
     select: {

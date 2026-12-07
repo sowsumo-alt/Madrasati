@@ -9,7 +9,7 @@
  * unlockSound() est appelé au premier toucher, et par le bouton « Son ».
  * L'enseignant peut couper le son ; le choix reste sur ce téléphone.
  */
-export type CheckInSound = "open" | "closing" | "success" | "error";
+export type CheckInSound = "open" | "closing" | "success" | "error" | "alarm";
 
 const STORAGE_KEY = "madrasati-check-in-sound";
 
@@ -23,6 +23,11 @@ const SOUNDS: Record<CheckInSound, { notes: [number, number][]; vibrate: number[
   success: { notes: [[784, 0.12], [1319, 0.28]], vibrate: [120] },
   // Note grave : « pas pointé ».
   error: { notes: [[220, 0.18], [196, 0.32]], vibrate: [400] },
+  // Alarme : bips rapides, répétés tant que l'enseignant ne l'arrête pas (0 = silence).
+  alarm: {
+    notes: [[988, 0.11], [0, 0.06], [988, 0.11], [0, 0.06], [988, 0.11], [0, 0.06], [1319, 0.22], [0, 0.35], [988, 0.11], [0, 0.06], [988, 0.11], [0, 0.06], [988, 0.11], [0, 0.06], [1319, 0.22]],
+    vibrate: [500, 150, 500, 150, 800],
+  },
 };
 
 let context: AudioContext | null = null;
@@ -71,13 +76,17 @@ export function playCheckInSound(kind: CheckInSound) {
   if (ctx.state === "suspended") void ctx.resume().catch(() => {});
   let t = ctx.currentTime + 0.02;
   for (const [frequency, duration] of notes) {
+    if (frequency === 0) {
+      t += duration;
+      continue;
+    }
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = "sine";
+    osc.type = kind === "alarm" ? "square" : "sine";
     osc.frequency.value = frequency;
     // Attaque et fin douces : pas de « clic » au début ni à la fin de la note.
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.35, t + 0.02);
+    gain.gain.exponentialRampToValueAtTime(kind === "alarm" ? 0.22 : 0.35, t + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
     osc.connect(gain).connect(ctx.destination);
     osc.start(t);
