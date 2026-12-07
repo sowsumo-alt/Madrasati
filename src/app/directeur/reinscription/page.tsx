@@ -3,6 +3,7 @@ import { ROLES } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { ReenrollView, type ReenrollStudent, type ReenrollClassOption } from "./reenroll-view";
 import { isDecisionKey } from "@/lib/annual-decision";
+import { STUDENT_ORDER_BY } from "@/lib/student-order";
 
 export default async function ReenrollmentPage() {
   const user = await requireRole(ROLES.DIRECTOR);
@@ -26,7 +27,7 @@ export default async function ReenrollmentPage() {
             status: "ACTIVE",
             classRoom: { academicYearId: { not: currentYear.id } },
           },
-          orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+          orderBy: STUDENT_ORDER_BY,
           select: {
             id: true,
             firstName: true,

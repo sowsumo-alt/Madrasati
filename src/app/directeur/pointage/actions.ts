@@ -161,22 +161,37 @@ export async function sessionHistory(sessionId: string) {
   });
 }
 
-/** Taux horaire d'un enseignant (MRU entiers) ; vide = non renseigné. */
+/**
+ * Prix de l'heure propre à un enseignant (MRU entiers) : il passe avant le prix
+ * de la matière ; vide = le prix de chaque matière. Les paies validées restent figées.
+ */
 export async function setHourlyRate(teacherId: string, rate: number | null) {
   return asResult(async () => {
     const user = await requireRole(ROLES.DIRECTOR);
     await assertTimesheetEnabled(user.schoolId);
     const value = rate == null ? null : z.number().int().min(0).max(1_000_000).parse(rate);
-    const teacher = await prisma.teacher.findFirst({ where: { id: id.parse(teacherId), schoolId: user.schoolId }, select: { id: true } });
+    const teacher = await prisma.teacher.findFirst({
+      where: { id: id.parse(teacherId), schoolId: user.schoolId },
+      select: { id: true, firstName: true, lastName: true, hourlyRate: true },
+    });
     if (!teacher) throw new UserError("Enseignant introuvable.");
-    await prisma.teacher.update({ where: { id: teacher.id }, data: { hourlyRate: value } });
+    if (teacher.hourlyRate === value) return {};
+    await prisma.$transaction(async (tx) => {
+      await tx.teacher.update({ where: { id: teacher.id }, data: { hourlyRate: value } });
+      await logActivity(tx, {
+        schoolId: user.schoolId,
+        userId: user.id,
+        action: ACTIVITY_ACTIONS.TIMESHEET,
+        summary: `Prix de l'heure de ${teacher.firstName} ${teacher.lastName} :${value == null ? " retiré (prix de chaque matière)" : ` ${formatMRU(value)} / h`}${teacher.hourlyRate != null ? ` (avant : ${formatMRU(teacher.hourlyRate)} / h)` : ""}`,
+      });
+    });
     refresh();
     return {};
   });
 }
 
 /**
- * Prix de l'heure d'une matière (MRU entiers) ; vide = taux de chaque enseignant.
+ * Prix de l'heure d'une matière (MRU entiers), pour les enseignants sans prix propre.
  * Il s'applique à toutes les séances de la matière du mois en cours (les paies validées restent figées).
  */
 export async function setSubjectRate(subjectId: string, rate: number | null) {
@@ -196,7 +211,7 @@ export async function setSubjectRate(subjectId: string, rate: number | null) {
         schoolId: user.schoolId,
         userId: user.id,
         action: ACTIVITY_ACTIONS.TIMESHEET,
-        summary: `Prix de l'heure (${subject.name}) :${value == null ? "retiré (taux de l'enseignant)" : `${formatMRU(value)} / h`}${subject.hourlyRate != null ? ` (avant : ${formatMRU(subject.hourlyRate)} / h)` : ""}`,
+        summary: `Prix de l'heure (${subject.name}) :${value == null ? "retiré" : `${formatMRU(value)} / h`}${subject.hourlyRate != null ? ` (avant : ${formatMRU(subject.hourlyRate)} / h)` : ""}`,
       });
     });
     refresh();

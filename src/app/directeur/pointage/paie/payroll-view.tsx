@@ -259,8 +259,8 @@ export function PayrollView({
         </section>
       )}
 
+      {editable && <TeacherRates teachers={teachers} />}
       {editable && <SubjectRates subjects={subjects} />}
-      {editable && <AllRates teachers={teachers} />}
 
       {adjustFor && <AdjustmentDialog teacher={adjustFor} month={month} onClose={() => setAdjustFor(null)} />}
 
@@ -346,8 +346,8 @@ function SubjectRates({ subjects }: { subjects: SubjectRate[] }) {
     <section id="prix-matieres" className="scroll-mt-24 rounded-2xl border border-border bg-surface p-4 shadow-soft" data-testid="subject-rates">
       <h2 className="text-sm font-semibold text-foreground">Prix de l&apos;heure par matière</h2>
       <p className="mt-1 text-sm text-foreground/60">
-        Chaque cours pointé est payé au prix de sa matière, sans rien calculer à la main. Matière sans prix : le taux de
-        l&apos;enseignant s&apos;applique.{missing > 0 && ` ${missing} matière(s) sans prix.`}
+        Pour les enseignants sans prix propre : chaque cours pointé est payé au prix de sa matière, sans rien calculer à
+        la main.{missing > 0 && ` ${missing} matière(s) sans prix.`}
       </p>
       {subjects.length === 0 ? (
         <p className="mt-3 text-sm text-foreground/60">Aucune matière : ajoutez-les d&apos;abord dans Matières.</p>
@@ -365,20 +365,32 @@ function SubjectRates({ subjects }: { subjects: SubjectRate[] }) {
   );
 }
 
-/** Taux de chaque enseignant : seulement pour les matières qui n'ont pas de prix de l'heure. */
-function AllRates({ teachers }: { teachers: { id: string; name: string; hourlyRate: number | null }[] }) {
+/**
+ * Prix de l'heure propre à chaque enseignant : rempli, il paie toutes ses
+ * séances, quelle que soit la matière ; vide, le prix de chaque matière
+ * s'applique.
+ */
+function TeacherRates({ teachers }: { teachers: { id: string; name: string; hourlyRate: number | null }[] }) {
   return (
-    <details className="rounded-2xl border border-border bg-surface p-4 shadow-soft">
-      <summary className="cursor-pointer text-sm font-semibold text-foreground">Taux par enseignant (matières sans prix de l&apos;heure)</summary>
-      <ul className="mt-3 grid gap-2 sm:grid-cols-2" data-testid="all-rates">
-        {teachers.map((t) => (
-          <li key={t.id} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm">
-            <span className="truncate">{t.name}</span>
-            <RateInput rate={t.hourlyRate} onSave={(next) => setHourlyRate(t.id, next)} />
-          </li>
-        ))}
-      </ul>
-    </details>
+    <section id="prix-enseignants" className="scroll-mt-24 rounded-2xl border border-border bg-surface p-4 shadow-soft" data-testid="teacher-rates">
+      <h2 className="text-sm font-semibold text-foreground">Prix de l&apos;heure par enseignant</h2>
+      <p className="mt-1 text-sm text-foreground/60">
+        Rempli, ce prix paie toutes les heures de l&apos;enseignant et passe avant le prix de la matière. Laissez vide pour
+        payer au prix de chaque matière.
+      </p>
+      {teachers.length === 0 ? (
+        <p className="mt-3 text-sm text-foreground/60">Aucun enseignant.</p>
+      ) : (
+        <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3" data-testid="all-rates">
+          {teachers.map((t) => (
+            <li key={t.id} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm" data-teacher={t.name}>
+              <span className="truncate">{t.name}</span>
+              <RateInput rate={t.hourlyRate} onSave={(next) => setHourlyRate(t.id, next)} label={`Prix de l'heure de ${t.name} en MRU`} testId="teacher-rate-input" />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

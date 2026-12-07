@@ -244,7 +244,7 @@ export interface PaySession {
   endsAt: Date;
   lateMinutes: number;
   subjectName?: string;
-  /** Prix de l'heure de la matière ; vide : le taux de l'enseignant payé s'applique. */
+  /** Prix de l'heure de la matière, pour un enseignant qui n'a pas son propre prix. */
   subjectRate?: number | null;
 }
 
@@ -263,7 +263,7 @@ export interface PayPart {
 
 export interface TeacherPay {
   teacherId: string;
-  /** Taux de l'enseignant, pour les matières sans prix de l'heure. */
+  /** Prix de l'heure propre à l'enseignant : il passe avant le prix de la matière. */
   hourlyRate: number | null;
   /** Honoraires matière par matière (absent des paies validées avant les prix par matière). */
   parts?: PayPart[];
@@ -283,9 +283,10 @@ export interface TeacherPay {
 }
 
 /**
- * La paie d'un enseignant pour un mois. Chaque séance est payée au prix de
- * l'heure de sa matière (Physique 1 300 MRU/h, Maths 200 MRU/h…), à défaut au
- * taux de l'enseignant. Les montants sont arrondis une fois par matière, sur
+ * La paie d'un enseignant pour un mois. Un enseignant qui a son propre prix
+ * de l'heure est payé à ce prix pour toutes ses séances ; sinon chaque séance
+ * est payée au prix de l'heure de sa matière (Physique 1 300 MRU/h, Maths
+ * 200 MRU/h…). Les montants sont arrondis une fois par matière, sur
  * le total de ses heures, comme sur la fiche papier : 3 séances de 50 min à
  * 100 MRU/h font 250 MRU, pas 3 × 83.
  */
@@ -297,7 +298,7 @@ export function computeTeacherPay(
   lateRule: LateDeduction,
   now: Date,
 ): TeacherPay {
-  const rateOf = (s: PaySession) => s.subjectRate ?? hourlyRate;
+  const rateOf = (s: PaySession) => hourlyRate ?? s.subjectRate ?? null;
   const parts = new Map<string, PayPart>();
   const pay = (s: PaySession, m: number) => {
     const rate = rateOf(s);

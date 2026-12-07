@@ -10,6 +10,7 @@ import {
   type ReportCardAttendance,
 } from "@/lib/report-card-compute";
 import { TERM_LABELS } from "@/lib/grading-config";
+import { STUDENT_ORDER_BY } from "@/lib/student-order";
 
 export type { ReportCard } from "@/lib/report-card-compute";
 
@@ -42,7 +43,7 @@ export async function buildReportCards(
     }),
     prisma.student.findMany({
       where: { schoolId, classId, status: "ACTIVE" },
-      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+      orderBy: STUDENT_ORDER_BY,
       select: { id: true, firstName: true, lastName: true, matricule: true },
     }),
     prisma.exam.findMany({

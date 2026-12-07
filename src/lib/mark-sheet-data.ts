@@ -94,7 +94,7 @@ export async function loadMarkSheets(options: {
   const [students, exams] = await Promise.all([
     prisma.student.findMany({
       where: { schoolId, classId, status: "ACTIVE" },
-      select: { id: true, firstName: true, lastName: true, rimNumber: true },
+      select: { id: true, firstName: true, lastName: true, rimNumber: true, matricule: true },
     }),
     prefill
       ? prisma.exam.findMany({

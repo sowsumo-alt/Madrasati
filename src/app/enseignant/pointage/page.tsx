@@ -68,11 +68,12 @@ export default async function MyTimesheetPage({ searchParams }: { searchParams: 
       select: { subject: { select: { name: true, hourlyRate: true } } },
     }),
   ]);
-  const myRates = [...new Map(mySubjects.map((c) => [c.subject.name, c.subject.hourlyRate ?? teacher.hourlyRate])).entries()]
+  // Son prix propre passe avant celui de la matière (voir computeTeacherPay).
+  const myRates = [...new Map(mySubjects.map((c) => [c.subject.name, teacher.hourlyRate ?? c.subject.hourlyRate])).entries()]
     .map(([subject, rate]) => ({ subject, rate }))
     .sort((a, b) => a.subject.localeCompare(b.subject, "fr"));
   const sameRate = new Set(myRates.map((r) => r.rate)).size <= 1;
-  const rateTile = myRates.length === 0 ? teacher.hourlyRate : sameRate ? myRates[0].rate : undefined;
+  const rateTile = myRates.length === 0 || teacher.hourlyRate != null ? teacher.hourlyRate : sameRate ? myRates[0].rate : undefined;
   const line = payroll.lines.find((l) => l.teacherId === teacher.id);
   const unread = notifications.filter((n) => !n.readAt).length;
 

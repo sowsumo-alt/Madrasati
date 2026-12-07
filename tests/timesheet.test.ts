@@ -162,7 +162,7 @@ test("activation par le directeur : le pointage commence le jour même, une réa
   assert.deepEqual(timesheetSwitchData(false, at("2026-10-01T00:00:00"), at("2026-11-21T14:30:00")), { timesheetEnabled: false });
 });
 
-test("prix de l'heure par matière : Physique 1 300 MRU/h, Maths 200 MRU/h, calculé à chaque séance pointée", () => {
+test("enseignant sans prix propre : prix de l'heure par matière, Physique 1 300 MRU/h, Maths 200 MRU/h", () => {
   const physique = { subjectName: "Physique", subjectRate: 1300 };
   const maths = { subjectName: "Maths", subjectRate: 200 };
   const sessions = [
@@ -171,7 +171,7 @@ test("prix de l'heure par matière : Physique 1 300 MRU/h, Maths 200 MRU/h, calc
     session({ start: "11:00", end: "12:00", ...physique, status: "LATE", lateMinutes: 12 }),
     session({ start: "15:00", end: "16:00", ...physique, status: "ABSENT" }),
   ];
-  const pay = computeTeacherPay("t1", 500, sessions, [], "PRORATA", NOW);
+  const pay = computeTeacherPay("t1", null, sessions, [], "PRORATA", NOW);
   // 2 h de Physique × 1 300 + 2 h de Maths × 200 ; l'absence ne compte pas.
   assert.equal(pay.honoraires, 2 * 1300 + 2 * 200);
   assert.deepEqual(
@@ -185,26 +185,37 @@ test("prix de l'heure par matière : Physique 1 300 MRU/h, Maths 200 MRU/h, calc
   assert.equal(pay.lateDeduction, 260);
   assert.equal(pay.net, 3000 - 260);
   // Une séance de plus pointée : la paie suit d'elle-même.
-  const more = computeTeacherPay("t1", 500, [...sessions, session({ start: "16:00", end: "17:00", ...maths })], [], "PRORATA", NOW);
+  const more = computeTeacherPay("t1", null, [...sessions, session({ start: "16:00", end: "17:00", ...maths })], [], "PRORATA", NOW);
   assert.equal(more.honoraires, pay.honoraires + 200);
 });
 
-test("matière sans prix : taux de l'enseignant ; sans aucun prix : 0 MRU et signalé", () => {
+test("prix propre de l'enseignant : il paie toutes ses heures, avant le prix de la matière ; sans aucun prix : 0 MRU et signalé", () => {
   const sessions = [
     session({ start: "08:00", end: "09:00", subjectName: "Physique", subjectRate: 1300 }),
     session({ start: "09:00", end: "10:00", subjectName: "Dessin", subjectRate: null }),
+    session({ start: "10:00", end: "10:30", subjectName: "Physique", subjectRate: 1300, status: "LATE", lateMinutes: 6 }),
   ];
   const withTeacherRate = computeTeacherPay("t1", 150, sessions, [], "PRORATA", NOW);
-  assert.equal(withTeacherRate.honoraires, 1300 + 150);
+  // 2 h 30 × 150, la Physique comprise ; le retard aussi au prix de l'enseignant : 6 × 150 / 60 = 15.
+  assert.equal(withTeacherRate.honoraires, 150 + 150 + 75);
+  assert.equal(withTeacherRate.lateDeduction, 15);
   assert.equal(withTeacherRate.unpricedMinutes, 0);
+  assert.deepEqual(
+    withTeacherRate.parts?.map((p) => [p.subject, p.rate]),
+    [
+      ["Dessin", 150],
+      ["Physique", 150],
+    ],
+  );
   const noRate = computeTeacherPay("t1", null, sessions, [], "PRORATA", NOW);
-  assert.equal(noRate.honoraires, 1300);
+  assert.equal(noRate.honoraires, 1300 + 650);
   assert.equal(noRate.unpricedMinutes, 60);
 });
 
-test("remplacement : payé au remplaçant, au prix de la matière du cours", () => {
+test("remplacement : payé au remplaçant, à son prix propre, sinon au prix de la matière du cours", () => {
   const sessions = [session({ start: "08:00", end: "10:00", subjectName: "Physique", subjectRate: 1300, status: "REPLACED", replacementTeacherId: "t2" })];
-  assert.equal(computeTeacherPay("t2", 100, sessions, [], "PRORATA", NOW).honoraires, 2600);
+  assert.equal(computeTeacherPay("t2", null, sessions, [], "PRORATA", NOW).honoraires, 2600);
+  assert.equal(computeTeacherPay("t2", 100, sessions, [], "PRORATA", NOW).honoraires, 200);
   assert.equal(computeTeacherPay("t1", 100, sessions, [], "PRORATA", NOW).honoraires, 0);
 });
 

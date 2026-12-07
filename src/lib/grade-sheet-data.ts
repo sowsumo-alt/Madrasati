@@ -13,6 +13,7 @@ import { currentGradingConfig } from "@/lib/grading-config-data";
 import { examKindOf, formulaFor } from "@/lib/report-card-compute";
 import { TERMS } from "@/app/directeur/examens/schema";
 import { teachesSubject } from "@/lib/subject-ownership";
+import { STUDENT_ORDER_BY } from "@/lib/student-order";
 
 export interface GradeSheetColumn {
   id: string;
@@ -162,7 +163,7 @@ export async function loadGradeSheet(options: {
   const [students, exams] = await Promise.all([
     prisma.student.findMany({
       where: { schoolId, classId: selected.id, status: "ACTIVE" },
-      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+      orderBy: STUDENT_ORDER_BY,
       select: { id: true, firstName: true, lastName: true },
     }),
     prisma.exam.findMany({
