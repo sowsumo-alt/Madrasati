@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { compareStudents, STUDENT_ORDER_BY } from "../src/lib/student-order";
+import { compareStudents, studentListOrderOf, studentOrderBy } from "../src/lib/student-order";
 import { orderStudents } from "../src/lib/mark-sheet";
 
 const students = [
@@ -16,7 +16,8 @@ test("élèves rangés par matricule : 2026-0001, 0002, 0003, pas par nom", () =
     ["2026-0001", "2026-0002", "2026-0003"],
   );
   // La requête en base suit le même ordre.
-  assert.deepEqual(STUDENT_ORDER_BY[0], { matricule: { sort: "asc", nulls: "last" } });
+  assert.deepEqual(studentOrderBy()[0], { matricule: { sort: "asc", nulls: "last" } });
+  assert.deepEqual(studentOrderBy("MATRICULE")[0], { matricule: { sort: "asc", nulls: "last" } });
 });
 
 test("corriger le nom d'un élève ne change ni sa place ni son N°", () => {
@@ -43,4 +44,23 @@ test("numéros saisis par l'école : 9 avant 10, 45 avant 123 ; sans matricule :
     mixed.sort(compareStudents).map((s) => s.matricule),
     ["9", "10", "45", "123", null],
   );
+});
+
+test("école réglée en ordre alphabétique : rangés et numérotés par nom", () => {
+  assert.deepEqual(studentOrderBy("NAME"), [{ lastName: "asc" }, { firstName: "asc" }]);
+  assert.deepEqual(
+    orderStudents(students, "NUMBER", "NAME").map((s) => [s.lastName, s.number]),
+    [
+      ["Ahmed", 1],
+      ["Ba", 2],
+      ["Sy", 3],
+    ],
+  );
+});
+
+test("réglage absent ou inconnu : par matricule", () => {
+  assert.equal(studentListOrderOf(null), "MATRICULE");
+  assert.equal(studentListOrderOf("MATRICULE"), "MATRICULE");
+  assert.equal(studentListOrderOf("autre"), "MATRICULE");
+  assert.equal(studentListOrderOf("NAME"), "NAME");
 });

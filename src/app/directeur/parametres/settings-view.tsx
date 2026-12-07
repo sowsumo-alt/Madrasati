@@ -41,6 +41,7 @@ const schoolSchema = z.object({
   prepayLastMonth: z.boolean().optional(),
   amountUnit: z.enum(["MRU", "MRO"]).optional(),
   familySheetMode: z.enum(["FAMILY", "PER_CHILD"]).optional(),
+  studentOrder: z.enum(["MATRICULE", "NAME"]).optional(),
   paymentDueDay: z.coerce.number().int().min(1, "Entre 1 et 28").max(28, "Entre 1 et 28").optional(),
   paymentGraceDays: z.coerce.number().int().min(0, "Entre 0 et 30").max(30, "Entre 0 et 30").optional(),
   phone: z.string().trim().optional().or(z.literal("")),
@@ -289,6 +290,22 @@ export function SettingsView({
                   Une fiche pour la famille : un montant mensuel et une inscription, saisis une fois. Une fiche par
                   enfant : vous saisissez les montants de chaque enfant. Madrasati ne calcule jamais l&apos;un à partir
                   de l&apos;autre.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="studentOrder">Ordre des élèves dans les listes</Label>
+                <select
+                  id="studentOrder"
+                  {...schoolForm.register("studentOrder")}
+                  className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm"
+                  data-testid="student-order"
+                >
+                  <option value="MATRICULE">Par matricule (ordre d&apos;inscription)</option>
+                  <option value="NAME">Par ordre alphabétique (nom, puis prénom)</option>
+                </select>
+                <p className="text-xs text-foreground/50">
+                  Listes d&apos;élèves, présences, saisie des notes, bulletins et feuilles de notes. Par matricule, corriger
+                  le nom d&apos;un élève ne change ni sa place ni son N°. Par ordre alphabétique, il peut changer de place.
                 </p>
               </div>
               <div className="space-y-1.5 sm:col-span-2" data-testid="due-rule">

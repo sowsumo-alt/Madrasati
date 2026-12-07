@@ -57,6 +57,7 @@ export default async function SettingsPage() {
           prepayLastMonth: school.prepayLastMonth,
           amountUnit: school.amountUnit === "MRO" ? "MRO" : "MRU",
           familySheetMode: school.familySheetMode === "PER_CHILD" ? "PER_CHILD" : "FAMILY",
+          studentOrder: school.studentOrder === "NAME" ? "NAME" : "MATRICULE",
           paymentDueDay: school.paymentDueDay,
           paymentGraceDays: school.paymentGraceDays,
           phone: school.phone ?? "",

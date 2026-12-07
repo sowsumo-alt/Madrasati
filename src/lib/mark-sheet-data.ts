@@ -13,6 +13,7 @@ import {
   type MarkSheetExam,
   type StudentOrder,
 } from "@/lib/mark-sheet";
+import { loadStudentOrder } from "@/lib/student-order";
 
 export interface MarkSheetRow {
   number: number;
@@ -110,7 +111,7 @@ export async function loadMarkSheets(options: {
         })
       : Promise.resolve([]),
   ]);
-  const ordered = orderStudents(students, order);
+  const ordered = orderStudents(students, order, await loadStudentOrder(prisma, schoolId));
   // Le professeur principal enseigne les matières sans enseignant attitré
   // (classes du Fondamental) : c'est lui qui recevra la feuille.
   const fullName = (t: { firstName: string; lastName: string } | null) =>

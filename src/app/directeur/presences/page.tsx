@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { FEATURES, schoolHasFeature } from "@/lib/plans";
 import { AttendanceView, type AttendanceStudent } from "./attendance-view";
 import { CURRENT_YEAR } from "@/lib/school-year";
-import { STUDENT_ORDER_BY } from "@/lib/student-order";
+import { loadStudentOrder, studentOrderBy } from "@/lib/student-order";
 
 const DEFAULT_ABSENCE_TEMPLATE =
   "Bonjour {parentName},\n\nNous vous informons que {studentName} est absent(e) aujourd'hui ({date}). Merci de nous contacter si besoin.\n\n{schoolName}";
@@ -44,7 +44,7 @@ export default async function AttendancePage({
     selectedClassId
       ? prisma.student.findMany({
           where: { schoolId: user.schoolId, classId: selectedClassId, status: "ACTIVE" },
-          orderBy: STUDENT_ORDER_BY,
+          orderBy: studentOrderBy(await loadStudentOrder(prisma, user.schoolId)),
           select: {
             id: true,
             firstName: true,

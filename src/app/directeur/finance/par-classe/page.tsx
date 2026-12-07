@@ -7,7 +7,7 @@ import { effectiveDueDate } from "@/lib/due-rule";
 import { monthsBetween } from "@/lib/tuition";
 import { classPaymentRows, feeCoversMonth, monthWindow, type MonthFee } from "@/lib/class-payments";
 import { ClassPaymentsView, type ClassPaymentsSection } from "./class-payments-view";
-import { STUDENT_ORDER_BY } from "@/lib/student-order";
+import { loadStudentOrder, studentOrderBy } from "@/lib/student-order";
 
 const monthKey = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 
@@ -51,7 +51,7 @@ export default async function ClassPaymentsPage({
 
   const students = await prisma.student.findMany({
     where: { schoolId: user.schoolId, status: "ACTIVE", classId: { in: shown.map((c) => c.id) } },
-    orderBy: STUDENT_ORDER_BY,
+    orderBy: studentOrderBy(await loadStudentOrder(prisma, user.schoolId)),
     select: {
       id: true,
       firstName: true,

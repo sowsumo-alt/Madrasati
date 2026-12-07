@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, Ban, Banknote, CalendarClock, FileChartColumn, Receipt, Wallet } from "lucide-react";
+import { AlertTriangle, Ban, Banknote, CalendarClock, CalendarDays, FileChartColumn, Receipt, Wallet } from "lucide-react";
 import { requireRole } from "@/lib/session";
 import { ROLES } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
@@ -9,7 +9,8 @@ import { balanceOf } from "@/lib/money";
 import { familyLabel } from "@/lib/family";
 import { formatMRU } from "@/lib/format";
 import { monthLabel } from "@/lib/tuition";
-import { PAYMENT_METHOD_LABELS, type PaymentMethod } from "@/lib/payment-methods";
+import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, type PaymentMethod } from "@/lib/payment-methods";
+import { collectionsByDay, dayKeyOf, type DailyCollection } from "@/lib/daily-collections";
 import { buildFinancialReport, receiptKey, type Breakdown, type DebtorGroup } from "@/lib/financial-report";
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { SectionCard } from "@/components/dashboard/section-card";
@@ -21,6 +22,8 @@ import { ReportExportButton } from "./export-button";
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** « Sept. », « Oct. »… pour l'axe du graphique. */
 const SHORT_MONTH = new Intl.DateTimeFormat("fr-FR", { month: "short", timeZone: "UTC" });
+/** « lun. 7 déc. » pour le tableau par jour. */
+const DAY_LABEL = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 /**
  * Rapports financiers : pour une année scolaire (et un mois, au choix), ce
@@ -138,6 +141,16 @@ export default async function FinancialReportsPage({
       .reduce((sum, p) => sum + p.amount, 0),
   }));
   const periodLabel = period.month ? capitalize(monthLabel(period.from)) : `Année ${year.label}`;
+
+  // Argent entré jour par jour : le mois choisi, ou sur toute l'année le mois
+  // en cours (s'il est dans l'année), sinon le dernier mois de l'année.
+  const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const dayMonth = period.month
+    ? period.from
+    : (period.months.find((m) => m.getTime() === thisMonth.getTime()) ?? period.months[period.months.length - 1] ?? period.from);
+  const dayMonthEnd = new Date(Date.UTC(dayMonth.getUTCFullYear(), dayMonth.getUTCMonth() + 1, 1));
+  const byDay = collectionsByDay(yearPayments.filter((p) => p.paidAt >= dayMonth && p.paidAt < dayMonthEnd));
+  const today = dayKeyOf(now);
   const summary = [
     { Rubrique: "Période", Valeur: periodLabel },
     { Rubrique: "Facturé sur l'année (MRU)", Valeur: report.totals.billed },
@@ -245,6 +258,15 @@ export default async function FinancialReportsPage({
         </SectionCard>
       </div>
 
+      <div id="par-jour" className="scroll-mt-24">
+        <SectionCard title={`Encaissé par jour — ${capitalize(monthLabel(dayMonth))}`} icon={CalendarDays}>
+          <DailyTable days={byDay} today={today} monthName={monthLabel(dayMonth)} />
+          {!period.month && (
+            <p className="no-print mt-3 text-xs text-foreground/50">Pour un autre mois, choisissez-le dans « Période ».</p>
+          )}
+        </SectionCard>
+      </div>
+
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <SectionCard title="Par classe (année)" icon={Receipt}>
           <BreakdownTable rows={report.byClass} first="Classe" testId="report-classes" />
@@ -307,6 +329,67 @@ function BreakdownTable({ rows, first, testId }: { rows: Breakdown[]; first: str
             <td className="py-2 text-end">{formatMRU(total.billed)}</td>
             <td className="py-2 text-end text-emerald-700">{formatMRU(total.paid)}</td>
             <td className="py-2 text-end text-amber-700">{formatMRU(total.due)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Un jour par ligne : reçus, montant par mode de paiement, total ; le total du mois en bas. */
+function DailyTable({ days, today, monthName }: { days: DailyCollection[]; today: string; monthName: string }) {
+  if (days.length === 0) {
+    return <p className="py-8 text-center text-sm text-foreground/50">Aucun encaissement en {monthName}.</p>;
+  }
+  const methods = PAYMENT_METHODS.filter((m) => days.some((d) => d.byMethod[m]));
+  const others = [...new Set(days.flatMap((d) => Object.keys(d.byMethod)))].filter((m) => !methods.includes(m as PaymentMethod));
+  const columns = [...methods, ...others];
+  const sum = (pick: (d: DailyCollection) => number) => days.reduce((acc, d) => acc + pick(d), 0);
+  const label = (m: string) => PAYMENT_METHOD_LABELS[m as PaymentMethod] ?? m;
+  return (
+    <div className="w-full overflow-x-auto">
+      <table className="w-full min-w-[26rem] text-sm" style={{ fontVariantNumeric: "tabular-nums" }} data-testid="report-days">
+        <thead className="text-xs text-foreground/55">
+          <tr>
+            <th className="py-2 text-start font-medium">Jour</th>
+            <th className="py-2 text-end font-medium">Reçus</th>
+            {columns.map((m) => (
+              <th key={m} className="py-2 text-end font-medium">
+                {label(m)}
+              </th>
+            ))}
+            <th className="py-2 text-end font-medium">Total du jour</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/70">
+          {days.map((d) => (
+            <tr key={d.day} className={d.day === today ? "bg-primary-50/60" : undefined} data-day={d.day}>
+              <td className="py-2 font-medium text-foreground">
+                {capitalize(DAY_LABEL.format(new Date(`${d.day}T00:00:00Z`)))}
+                {d.day === today && (
+                  <span className="ms-2 rounded-full bg-primary-100 px-2 py-0.5 text-[11px] font-semibold text-primary-800">aujourd&apos;hui</span>
+                )}
+              </td>
+              <td className="py-2 text-end text-foreground/70">{d.receipts}</td>
+              {columns.map((m) => (
+                <td key={m} className="py-2 text-end text-foreground/80">
+                  {d.byMethod[m] ? formatMRU(d.byMethod[m]) : "—"}
+                </td>
+              ))}
+              <td className="py-2 text-end font-semibold text-emerald-700">{formatMRU(d.amount)}</td>
+            </tr>
+          ))}
+          <tr className="border-t-2 border-border font-semibold">
+            <td className="py-2">Total du mois</td>
+            <td className="py-2 text-end">{sum((d) => d.receipts)}</td>
+            {columns.map((m) => (
+              <td key={m} className="py-2 text-end">
+                {formatMRU(sum((d) => d.byMethod[m] ?? 0))}
+              </td>
+            ))}
+            <td className="py-2 text-end text-emerald-700" data-testid="report-days-total">
+              {formatMRU(sum((d) => d.amount))}
+            </td>
           </tr>
         </tbody>
       </table>

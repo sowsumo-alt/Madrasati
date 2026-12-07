@@ -9,7 +9,7 @@ import { lettersOf } from "@/lib/initials";
 import { loadStudentPhotos } from "@/lib/school-cache";
 import { pageOf } from "@/lib/list-page";
 import { STUDENTS_PAGE_SIZE, filterStudents, parseStudentsParams } from "@/lib/students-query";
-import { STUDENT_ORDER_BY } from "@/lib/student-order";
+import { loadStudentOrder, studentOrderBy } from "@/lib/student-order";
 
 export default async function StudentsPage({
   searchParams,
@@ -27,7 +27,7 @@ export default async function StudentsPage({
     // Toute l'école, pour filtrer : seulement les colonnes affichées ou filtrées.
     prisma.student.findMany({
       where: { schoolId: user.schoolId },
-      orderBy: STUDENT_ORDER_BY,
+      orderBy: studentOrderBy(await loadStudentOrder(prisma, user.schoolId)),
       select: {
         id: true,
         firstName: true,

@@ -60,6 +60,10 @@ model School {
   // Impression des reçus : "TWO_PER_PAGE" (deux reçus par feuille A4, à
   // couper) ou "HALF_SHEET" (un reçu par demi-feuille A5 déjà coupée).
   receiptPrintMode          String    @default("TWO_PER_PAGE")
+  // Ordre des élèves dans les listes, la saisie des notes, les présences et
+  // les bulletins : "MATRICULE" (ordre d'inscription, un nom corrigé ne
+  // déplace pas l'élève) ou "NAME" (alphabétique). Voir src/lib/student-order.ts.
+  studentOrder              String    @default("MATRICULE")
   // Dernier jour du mois pour payer (1 à 28) et jours de tolérance : un mois
   // reste « à venir » jusqu'au soir du jour limite + tolérance, puis devient
   // dû (voir src/lib/due-rule.ts). Par défaut : le 1er, sans tolérance.

@@ -5,6 +5,7 @@ import { effectiveDueDate, payByDate } from "@/lib/due-rule";
 import { feeDisplayStatus, remainingOf } from "@/lib/fee-status";
 import { collectionRate, daysOverdue, feeListDay } from "@/lib/payments-list";
 import { isInMonth, lastMonthKeys, monthlySums, percentChange } from "@/lib/dashboard-data";
+import { collectedOn } from "@/lib/daily-collections";
 import type { FeeRow, PaymentsKpis } from "./finance-view";
 
 /**
@@ -136,6 +137,7 @@ export async function loadPaymentsData(schoolId: string, now = new Date(), only:
   const billed = rows.reduce((sum, r) => sum + r.amount, 0);
   const collected = rows.reduce((sum, r) => sum + r.totalPaid, 0);
   const last = months.length - 1;
+  const today = collectedOn(payments, now);
 
   const kpis: PaymentsKpis = {
     collected,
@@ -146,6 +148,8 @@ export async function loadPaymentsData(schoolId: string, now = new Date(), only:
     outstanding: rows.filter((r) => r.isDue).reduce((sum, r) => sum + r.remaining, 0),
     lateCount: rows.filter((r) => r.overdueDays > 0).length,
     paymentCount: payments.length,
+    collectedToday: today.amount,
+    receiptsToday: today.receipts,
     paymentsByMonth,
     billed,
     rate: collectionRate(billed, collected),

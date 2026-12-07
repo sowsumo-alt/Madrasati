@@ -8,7 +8,7 @@ import { FEATURES, schoolHasFeature } from "@/lib/plans";
 import { ExamsView } from "@/app/directeur/examens/exams-view";
 import type { ExamClassOption } from "@/app/directeur/examens/exam-form-dialog";
 import { EXAM_ROW_INCLUDE, toExamRows } from "@/app/directeur/examens/exam-rows";
-import { STUDENT_ORDER_BY } from "@/lib/student-order";
+import { loadStudentOrder, studentOrderBy } from "@/lib/student-order";
 
 export default async function TeacherGradesPage({
   searchParams,
@@ -40,7 +40,7 @@ export default async function TeacherGradesPage({
     }),
     prisma.student.findMany({
       where: { schoolId: user.schoolId, classId: { in: classIds }, status: "ACTIVE" },
-      orderBy: STUDENT_ORDER_BY,
+      orderBy: studentOrderBy(await loadStudentOrder(prisma, user.schoolId)),
       select: {
         id: true,
         firstName: true,

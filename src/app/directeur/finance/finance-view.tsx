@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Download,
   CalendarClock,
+  CalendarDays,
   FilePlus2,
   HandCoins,
   Loader2,
@@ -116,6 +117,9 @@ export interface PaymentsKpis {
   outstanding: number;
   lateCount: number;
   paymentCount: number;
+  /** Argent entré aujourd'hui, et nombre de reçus (un reçu familial compte pour un). */
+  collectedToday: number;
+  receiptsToday: number;
   paymentsByMonth: number[];
   billed: number;
   rate: number | null;
@@ -434,7 +438,21 @@ export function FinanceView({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+        <KpiCard
+          label={t("finance.collectedToday")}
+          value={formatMRU(kpis.collectedToday)}
+          icon={CalendarDays}
+          tone="emerald"
+          hint={
+            kpis.receiptsToday > 0
+              ? t("finance.receiptsToday").replace("{n}", String(kpis.receiptsToday))
+              : t("finance.noPaymentToday")
+          }
+          hintPositive={kpis.receiptsToday > 0}
+          href="/directeur/rapports-financiers#par-jour"
+          delay={20}
+        />
         <KpiCard
           label={t("finance.totalCollected")}
           value={formatMRU(kpis.collected)}

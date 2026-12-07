@@ -10,7 +10,7 @@ import { compareClasses } from "@/lib/class-catalog";
 import { familyLabel } from "@/lib/family";
 import { filterStudents, parseStudentsParams, type StudentsListState } from "@/lib/students-query";
 import type { StudentsWordData, WordClassGroup } from "@/lib/students-word";
-import { STUDENT_ORDER_BY } from "@/lib/student-order";
+import { loadStudentOrder, studentOrderBy } from "@/lib/student-order";
 
 const STATUS_LABELS: Record<Exclude<StudentsListState["status"], "ALL">, string> = {
   ACTIVE: "Élèves actifs",
@@ -35,7 +35,7 @@ export async function studentsWordExport(listParams: string) {
     const [students, classes, school, year] = await Promise.all([
       prisma.student.findMany({
         where: { schoolId: user.schoolId },
-        orderBy: STUDENT_ORDER_BY,
+        orderBy: studentOrderBy(await loadStudentOrder(prisma, user.schoolId)),
         select: {
           firstName: true,
           lastName: true,

@@ -1,5 +1,5 @@
 import type { Formula, FormulaPart } from "@/lib/grading-config";
-import { compareStudents } from "@/lib/student-order";
+import { studentComparator, type StudentListOrder } from "@/lib/student-order";
 
 /**
  * Feuille de notes papier : la liste des élèves d'une classe, déjà écrite,
@@ -75,15 +75,17 @@ const byFirstName = (a: SheetStudent, b: SheetStudent) =>
 
 /**
  * Les élèves avec leur N° — celui du bulletin et de la grille de saisie :
- * le rang par matricule (voir lib/student-order.ts), qui ne bouge pas quand
- * on corrige un nom — rangés dans l'ordre choisi. « N° » : l'ordre
+ * le rang dans l'ordre des élèves de l'école (Paramètres : par matricule, qui
+ * ne bouge pas quand on corrige un nom, ou alphabétique ; voir
+ * lib/student-order.ts) — rangés dans l'ordre choisi. « N° » : l'ordre
  * de la grille de saisie, la saisie suit la feuille ligne à ligne.
  */
 export function orderStudents<T extends SheetStudent>(
   students: T[],
   order: StudentOrder,
+  schoolOrder: StudentListOrder = "MATRICULE",
 ): (T & { number: number })[] {
-  const numbered = [...students].sort(compareStudents).map((s, i) => ({ ...s, number: i + 1 }));
+  const numbered = [...students].sort(studentComparator(schoolOrder)).map((s, i) => ({ ...s, number: i + 1 }));
   return order === "FIRST_NAME" ? numbered.sort(byFirstName) : numbered;
 }
 
