@@ -1,0 +1,52 @@
+# Alarmes du pointage : appelle Madrasati chaque minute pendant les heures de
+# cours, pour que les alarmes partent à l'heure d'ouverture du pointage de
+# chaque cours (voir src/app/api/cron/alarmes-pointage/route.ts).
+#
+# GitHub ne lance une tâche planifiée qu'une fois par heure au mieux, et parfois
+# avec quelques minutes de retard : chaque tâche démarre à HH:17 et appelle le
+# serveur chaque minute pendant 75 min. Les tâches se chevauchent donc, ce qui
+# couvre les retards de démarrage ; le serveur n'envoie jamais deux fois la même
+# alarme. Heures en UTC, l'heure de la Mauritanie.
+name: Alarmes du pointage
+
+on:
+  schedule:
+    - cron: "17 5-19 * * 1-6" # de 5 h 17 à 19 h 17, du lundi au samedi
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Durée en minutes (test)"
+        required: false
+        default: "3"
+
+permissions:
+  contents: read
+
+jobs:
+  appels:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    steps:
+      - name: Appel chaque minute
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          URL: https://madrasati-seven.vercel.app/api/cron/alarmes-pointage
+          MINUTES: ${{ github.event.inputs.minutes || '75' }}
+        run: |
+          # Clé absente des secrets du dépôt : rien à faire, sans échec.
+          if [ -z "$CRON_SECRET" ]; then echo "::warning::Secret CRON_SECRET manquant (Settings > Secrets and variables > Actions)."; exit 0; fi
+          ok=0; ko=0
+          for i in $(seq 1 "$MINUTES"); do
+            # Calé sur le début de chaque minute (+ 2 s), comme les heures d'ouverture du pointage.
+            sleep $(( 62 - $(date -u +%s) % 60 ))
+            if body=$(curl -fsS -m 25 -H "Authorization: Bearer $CRON_SECRET" "$URL"); then
+              ok=$((ok + 1))
+              case "$body" in *'"sent":0'*) ;; *) echo "$(date -u +%H:%M) $body" ;; esac
+            else
+              ko=$((ko + 1))
+              echo "$(date -u +%H:%M) appel échoué"
+            fi
+          done
+          echo "Appels réussis : $ok, échoués : $ko"
+          # Plus de la moitié des appels en échec : la tâche échoue (e-mail de GitHub).
+          [ "$ko" -le "$ok" ]
