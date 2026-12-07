@@ -118,6 +118,35 @@ export function checkInResult(
   return { status: "PRESENT", lateMinutes: 0 };
 }
 
+/** Compte à rebours : « 04:20 » sous une heure, « 1 h 05 » au-delà. */
+export function countdownLabel(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  if (h > 0) return `${h} h ${String(m).padStart(2, "0")}`;
+  return `${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+}
+
+/**
+ * Où en est le pointage d'une séance à cet instant, pour le chronomètre de
+ * l'enseignant : avant l'ouverture, ouvert et encore à l'heure, ouvert mais
+ * en retard, ou fermé — avec le temps restant jusqu'au prochain changement.
+ */
+export function checkInPhase(
+  startsAt: Date,
+  now: Date,
+  rule: CheckInRule = DEFAULT_CHECK_IN_RULE,
+): { phase: "BEFORE" | "ON_TIME" | "LATE" | "CLOSED"; remainingMs: number } {
+  const { opensAt, closesAt } = checkInWindow(startsAt, rule);
+  const lateAt = startsAt.getTime() + rule.lateAfter * MINUTE;
+  const t = now.getTime();
+  if (t < opensAt.getTime()) return { phase: "BEFORE", remainingMs: opensAt.getTime() - t };
+  if (t > closesAt.getTime()) return { phase: "CLOSED", remainingMs: 0 };
+  if (t <= lateAt) return { phase: "ON_TIME", remainingMs: lateAt - t };
+  return { phase: "LATE", remainingMs: closesAt.getTime() - t };
+}
+
 /** Sans pointage à la fin de la séance, l'enseignant est absent. */
 export function effectiveStatus(session: { status: string; endsAt: Date }, now: Date): SessionStatus {
   const status = (SESSION_STATUSES as readonly string[]).includes(session.status) ? (session.status as SessionStatus) : "PENDING";

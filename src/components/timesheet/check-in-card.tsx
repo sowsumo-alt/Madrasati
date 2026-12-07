@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { SessionStatusBadge } from "@/components/timesheet/status-badge";
 import { checkIn } from "@/app/enseignant/pointage/actions";
 import { dueCheckInSound, isSoundEnabled, playCheckInSound, setSoundEnabled, unlockSound } from "@/lib/check-in-sound";
-import { checkInWindow, DEFAULT_CHECK_IN_RULE, describeCheckInRule, effectiveStatus, hm, isCheckInOpen, type CheckInRule, type SessionStatus } from "@/lib/timesheet";
+import { checkInPhase, checkInWindow, countdownLabel, DEFAULT_CHECK_IN_RULE, describeCheckInRule, effectiveStatus, hm, isCheckInOpen, type CheckInRule, type SessionStatus } from "@/lib/timesheet";
 
 export interface TodaySession {
   id: string;
@@ -64,7 +64,7 @@ export function CheckInCard({
 
   // Horloge locale (aucun appel au serveur) : le bouton s'active et se ferme à l'heure.
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date(Date.now() + offset)), 10_000);
+    const timer = setInterval(() => setNow(new Date(Date.now() + offset)), 1_000);
     return () => clearInterval(timer);
   }, [offset]);
 
@@ -190,7 +190,8 @@ export function CheckInCard({
                       {busy === s.id ? <Loader2 className="h-5 w-5 animate-spin" /> : <MapPin className="h-5 w-5" />}
                       Je suis en classe
                     </Button>
-                    <p className="mt-1.5 text-center text-xs text-foreground/60">
+                    <Countdown startsAt={startsAt} now={now} rule={rule} />
+                    <p className="mt-1 text-center text-xs text-foreground/60">
                       {open
                         ? `Ouvert jusqu'à ${hm(closesAt)} · depuis l'école seulement`
                         : now < opensAt
@@ -212,5 +213,30 @@ export function CheckInCard({
       )}
       <p className="mt-3 text-xs text-foreground/55" data-testid="check-in-rule">{describeCheckInRule(rule)}</p>
     </section>
+  );
+}
+
+/** Le chronomètre sous le bouton : avant l'ouverture, à l'heure, en retard (orange), fermé. */
+function Countdown({ startsAt, now, rule }: { startsAt: Date; now: Date; rule: CheckInRule }) {
+  const { phase, remainingMs } = checkInPhase(startsAt, now, rule);
+  if (phase === "CLOSED") return null;
+  const time = countdownLabel(remainingMs);
+  const [label, tone] =
+    phase === "BEFORE"
+      ? ["Le pointage ouvre dans", "bg-surface-muted text-foreground/80"]
+      : phase === "ON_TIME"
+        ? ["À l'heure encore", "bg-emerald-50 text-emerald-800"]
+        : ["En retard · fermeture dans", "bg-amber-50 text-amber-800"];
+  return (
+    <p
+      className={`mt-2 flex items-baseline justify-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium ${tone}`}
+      role="timer"
+      aria-live="off"
+      data-testid="check-in-countdown"
+      data-phase={phase}
+    >
+      {label}
+      <span className="text-xl font-bold tabular-nums">{time}</span>
+    </p>
   );
 }

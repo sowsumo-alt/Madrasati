@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  checkInPhase,
   checkInResult,
   checkInRuleOf,
+  countdownLabel,
   checkInWindow,
   checkPosition,
   describeCheckInRule,
@@ -60,6 +62,16 @@ test("réglage absent ou hors limites : valeurs par défaut, fermeture jamais av
     lateAfter: 60,
     closesAfter: 60,
   });
+});
+
+test("chronomètre de l'enseignant : ouvre dans, à l'heure encore, en retard, fermé", () => {
+  assert.deepEqual(checkInPhase(START, at("2026-11-16T07:45:40")), { phase: "BEFORE", remainingMs: 260_000 });
+  assert.equal(countdownLabel(260_000), "04:20");
+  assert.deepEqual(checkInPhase(START, at("2026-11-16T08:02:00")), { phase: "ON_TIME", remainingMs: 180_000 });
+  assert.deepEqual(checkInPhase(START, at("2026-11-16T08:07:00")), { phase: "LATE", remainingMs: 480_000 });
+  assert.equal(checkInPhase(START, at("2026-11-16T08:15:01")).phase, "CLOSED");
+  assert.equal(countdownLabel(3_900_000), "1 h 05");
+  assert.equal(countdownLabel(500), "00:01");
 });
 
 test("absence automatique : sans pointage à la fin de la séance", () => {
