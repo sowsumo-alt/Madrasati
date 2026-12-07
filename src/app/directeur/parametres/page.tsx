@@ -10,6 +10,7 @@ import { CURRENT_YEAR } from "@/lib/school-year";
 import { loadOfficialHeader } from "@/lib/official-header-data";
 import { isLateDeduction } from "@/lib/timesheet";
 import { TimesheetSettingsCard } from "./timesheet-settings-card";
+import { describeTimesheetAccess, timesheetAccess } from "@/lib/timesheet-access";
 
 export default async function SettingsPage() {
   const user = await requireRole(ROLES.DIRECTOR);
@@ -29,6 +30,7 @@ export default async function SettingsPage() {
   ]);
 
   if (!school) notFound();
+  const timesheet = timesheetAccess(school);
 
   const yearRows: YearRow[] = years.map((y) => ({
     id: y.id,
@@ -70,7 +72,9 @@ export default async function SettingsPage() {
         counts={{ students, teachers, classes }}
       />
       <TimesheetSettingsCard
-        enabled={school.timesheetEnabled}
+        state={timesheet.state}
+        status={describeTimesheetAccess(timesheet)}
+        schoolName={school.name}
         initial={{
           latitude: school.latitude,
           longitude: school.longitude,

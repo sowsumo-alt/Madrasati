@@ -28,6 +28,13 @@ import { HistoryDialog } from "../history-dialog";
 import { buildReminderMessage, reminderButtonTitle } from "../reminder-message";
 import { exportSchools } from "./export-schools";
 import type { SchoolRow } from "./types";
+import type { TimesheetMode } from "@/lib/timesheet-access";
+
+const TIMESHEET_DONE: Record<TimesheetMode, string> = {
+  TRIAL: "Pointage activé : 15 jours d'essai gratuit.",
+  PRO: "Pointage passé en payant.",
+  OFF: "Pointage désactivé.",
+};
 
 const STATUS_STYLES: Record<SubscriptionStatus, string> = {
   pending: "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200",
@@ -248,8 +255,8 @@ export function SchoolsSection({ schools }: { schools: SchoolRow[] }) {
                         reminderUrl={reminderUrl(s)}
                         onPay={() => setPayTarget(s)}
                         onHistory={() => setHistoryTarget(s)}
-                        onToggleTimesheet={() =>
-                          run(s.id, () => setTimesheetModule(s.id, !s.timesheetEnabled), s.timesheetEnabled ? "Pointage désactivé." : "Pointage activé.")
+                        onTimesheet={(mode) =>
+                          run(s.id, () => setTimesheetModule(s.id, mode), TIMESHEET_DONE[mode])
                         }
                       />
                     </td>
@@ -271,8 +278,8 @@ export function SchoolsSection({ schools }: { schools: SchoolRow[] }) {
                     reminderUrl={reminderUrl(s)}
                     onPay={() => setPayTarget(s)}
                     onHistory={() => setHistoryTarget(s)}
-                    onToggleTimesheet={() =>
-                      run(s.id, () => setTimesheetModule(s.id, !s.timesheetEnabled), s.timesheetEnabled ? "Pointage désactivé." : "Pointage activé.")
+                    onTimesheet={(mode) =>
+                      run(s.id, () => setTimesheetModule(s.id, mode), TIMESHEET_DONE[mode])
                     }
                   />
                 </div>
@@ -323,6 +330,24 @@ function SchoolName({ school }: { school: SchoolRow }) {
           {school.code}
           {school.city ? ` · ${school.city}` : ""}
         </span>
+        {school.timesheetState !== "OFF" && (
+          <span
+            className={cn(
+              "mt-0.5 inline-block rounded-full px-1.5 py-px text-[10px] font-semibold",
+              school.timesheetState === "PRO" && "bg-emerald-500/10 text-emerald-700",
+              school.timesheetState === "TRIAL" && "bg-sky-500/10 text-sky-700",
+              school.timesheetState === "EXPIRED" && "bg-amber-500/15 text-amber-800",
+            )}
+            title={school.timesheetStatus}
+            data-testid="sa-timesheet-badge"
+          >
+            {school.timesheetState === "PRO"
+              ? "Pointage payant"
+              : school.timesheetState === "TRIAL"
+                ? "Pointage : essai"
+                : "Pointage : essai fini"}
+          </span>
+        )}
       </span>
     </div>
   );
@@ -404,14 +429,14 @@ function RowActions({
   reminderUrl,
   onPay,
   onHistory,
-  onToggleTimesheet,
+  onTimesheet,
 }: {
   school: SchoolRow;
   busy: boolean;
   reminderUrl: string | null;
   onPay: () => void;
   onHistory: () => void;
-  onToggleTimesheet: () => void;
+  onTimesheet: (mode: TimesheetMode) => void;
 }) {
   const icon = "flex h-8 w-8 items-center justify-center rounded-lg text-foreground/60 transition-colors hover:bg-surface-muted hover:text-foreground";
   return (
@@ -446,10 +471,27 @@ function RowActions({
             <History className="h-4 w-4 text-foreground/60" />
             Historique des paiements
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onToggleTimesheet} data-testid="sa-toggle-timesheet">
-            <Clock className="h-4 w-4 text-foreground/60" />
-            {s.timesheetEnabled ? "Désactiver le pointage enseignants" : "Activer le pointage enseignants (module payant)"}
-          </DropdownMenuItem>
+          <p className="border-t border-border px-2.5 pb-1 pt-2 text-xs text-foreground/50" data-testid="sa-timesheet-status">
+            Pointage : {s.timesheetStatus}
+          </p>
+          {s.timesheetState !== "TRIAL" && (
+            <DropdownMenuItem onSelect={() => onTimesheet("TRIAL")} data-testid="sa-timesheet-trial">
+              <Clock className="h-4 w-4 text-foreground/60" />
+              {s.timesheetState === "OFF" ? "Activer le pointage : essai gratuit 15 jours" : "Pointage : relancer 15 jours d'essai"}
+            </DropdownMenuItem>
+          )}
+          {s.timesheetState !== "PRO" && (
+            <DropdownMenuItem onSelect={() => onTimesheet("PRO")} data-testid="sa-timesheet-pro">
+              <Banknote className="h-4 w-4 text-foreground/60" />
+              Pointage : passer en payant
+            </DropdownMenuItem>
+          )}
+          {s.timesheetState !== "OFF" && (
+            <DropdownMenuItem onSelect={() => onTimesheet("OFF")} data-testid="sa-timesheet-off">
+              <X className="h-4 w-4 text-foreground/60" />
+              Désactiver le pointage
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

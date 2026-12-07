@@ -15,7 +15,7 @@ import { DayBoard, type BoardSession } from "./day-board";
 export default async function TimesheetDayPage({ searchParams }: { searchParams: Promise<{ jour?: string }> }) {
   const user = await requireRole(ROLES.DIRECTOR);
   const school = await loadTimesheetSchool(user.schoolId);
-  if (!school?.enabled) return <TimesheetDisabled />;
+  if (!school?.enabled) return <TimesheetDisabled access={school?.access} />;
 
   const now = new Date();
   await ensureSessions(user.schoolId, now);
@@ -72,7 +72,8 @@ export default async function TimesheetDayPage({ searchParams }: { searchParams:
 
   return (
     <div className="space-y-5">
-      <TimesheetHeader current="jour" title="Pointage des enseignants" subtitle="Les séances du jour, en direct. Corrigez un statut, notez un remplacement." />
+      <TimesheetHeader
+        access={school.access} current="jour" title="Pointage des enseignants" subtitle="Les séances du jour, en direct. Corrigez un statut, notez un remplacement." />
 
       {(school.latitude == null || school.longitude == null) && (
         <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="timesheet-no-position">

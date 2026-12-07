@@ -12,7 +12,7 @@ import { PayrollView } from "./payroll-view";
 export default async function TimesheetPayrollPage({ searchParams }: { searchParams: Promise<{ mois?: string }> }) {
   const user = await requireRole(ROLES.DIRECTOR);
   const school = await loadTimesheetSchool(user.schoolId);
-  if (!school?.enabled) return <TimesheetDisabled />;
+  if (!school?.enabled) return <TimesheetDisabled access={school?.access} />;
 
   const now = new Date();
   await ensureSessions(user.schoolId, now);
@@ -23,7 +23,8 @@ export default async function TimesheetPayrollPage({ searchParams }: { searchPar
 
   return (
     <div className="space-y-5">
-      <TimesheetHeader current="paie" title="Paie du pointage" subtitle="Heures pointées × prix de l'heure de la matière, moins les retards, avances et déductions." />
+      <TimesheetHeader
+        access={school.access} current="paie" title="Paie du pointage" subtitle="Heures pointées × prix de l'heure de la matière, moins les retards, avances et déductions." />
       <PayrollView
         month={key}
         months={months}

@@ -6,6 +6,7 @@ import { formatAmount } from "@/lib/format";
 import { lastMonths, percentChange, relativeTime, revenuePeriod, schoolCode } from "@/lib/super-admin-stats";
 import { SuperAdminDashboard } from "./dashboard-view";
 import type { ActivityItem, DashboardData, SchoolRow } from "./sections/types";
+import { describeTimesheetAccess, timesheetAccess } from "@/lib/timesheet-access";
 
 /**
  * Tableau de bord Super Admin. Tout est calculé ici, côté serveur — retards,
@@ -35,6 +36,7 @@ export default async function SuperAdminPage() {
         nextDueAt: true,
         createdAt: true,
         timesheetEnabled: true,
+        timesheetTrialEndsAt: true,
       },
     }),
     // Un seul groupBy plutôt qu'un count par école : le tableau liste toutes
@@ -71,6 +73,7 @@ export default async function SuperAdminPage() {
       const plan = isPlan(s.plan) ? s.plan : "standard";
       const subscriptionStatus = isSubscriptionStatus(s.subscriptionStatus) ? s.subscriptionStatus : "trial";
       const director = directorBySchool.get(s.id) ?? null;
+      const timesheet = timesheetAccess(s, now);
       const daysLate = s.nextDueAt && s.nextDueAt < now ? Math.max(0, daysBetween(s.nextDueAt, now)) : null;
       const trialEnd = subscriptionStatus === "trial" ? trialEndsAt({ createdAt: s.createdAt, nextDueAt: s.nextDueAt }) : null;
       return {
@@ -93,6 +96,8 @@ export default async function SuperAdminPage() {
         trialEndsAt: trialEnd?.toISOString() ?? null,
         trialDaysLeft: trialEnd ? daysBetween(now, trialEnd) : null,
         timesheetEnabled: s.timesheetEnabled,
+        timesheetState: timesheet.state,
+        timesheetStatus: describeTimesheetAccess(timesheet),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name, "fr"));

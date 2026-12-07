@@ -11,6 +11,7 @@ import {
   TRIAL_DAYS,
 } from "@/lib/plans";
 import { timesheetSwitchData } from "@/lib/timesheet";
+import { TIMESHEET_MODES, timesheetModeData } from "@/lib/timesheet-access";
 
 /** Change la formule d'une école — n'active jamais rien de plus : c'est le
  *  statut d'abonnement (voir changeSubscriptionStatus/markAsPaid) qui décide
@@ -24,17 +25,22 @@ export async function changeSchoolPlan(schoolId: string, plan: string) {
 }
 
 /**
- * Module payant « Pointage & paie des enseignants », activé école par école.
- * À la première activation, le pointage commence ce jour-là : aucun jour
- * antérieur n'est généré, donc aucun enseignant n'est compté absent avant.
+ * Module payant « Pointage & paie des enseignants », activé école par école,
+ * par le Super Admin seulement : essai gratuit de 15 jours (fermé seul à la
+ * fin, sans paiement), payant (sans date de fin), ou désactivé. Rien n'est
+ * supprimé quand il se ferme. À la première activation, le pointage commence
+ * ce jour-là : aucun enseignant n'est compté absent avant.
  */
-export async function setTimesheetModule(schoolId: string, enabled: boolean) {
+export async function setTimesheetModule(schoolId: string, mode: string) {
   await requireSuperAdmin();
+  if (!(TIMESHEET_MODES as readonly string[]).includes(mode)) throw new Error("Choix invalide.");
   const school = await prisma.school.findUnique({ where: { id: schoolId }, select: { timesheetStartDate: true } });
   if (!school) throw new Error("École introuvable.");
+  const now = new Date();
+  const m = mode as (typeof TIMESHEET_MODES)[number];
   await prisma.school.update({
     where: { id: schoolId },
-    data: timesheetSwitchData(enabled, school.timesheetStartDate, new Date()),
+    data: { ...timesheetSwitchData(m !== "OFF", school.timesheetStartDate, now), ...timesheetModeData(m, now) },
   });
   revalidatePath("/super-admin");
 }

@@ -9,7 +9,7 @@ import { NonWorkingDays } from "./non-working-days";
 export default async function NonWorkingDaysPage() {
   const user = await requireRole(ROLES.DIRECTOR);
   const school = await loadTimesheetSchool(user.schoolId);
-  if (!school?.enabled) return <TimesheetDisabled />;
+  if (!school?.enabled) return <TimesheetDisabled access={school?.access} />;
 
   const year = await prisma.academicYear.findFirst({
     where: { schoolId: user.schoolId, isCurrent: true },
@@ -26,6 +26,7 @@ export default async function NonWorkingDaysPage() {
   return (
     <div className="space-y-5">
       <TimesheetHeader
+        access={school.access}
         current="jours"
         title="Jours non travaillés"
         subtitle={`Fériés et vacances${year ? ` de l'année ${year.label}` : ""} : aucune séance n'est attendue ces jours-là.`}

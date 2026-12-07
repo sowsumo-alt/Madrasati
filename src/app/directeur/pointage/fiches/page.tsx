@@ -35,7 +35,7 @@ export default async function TimesheetSheetsPage({
 }) {
   const user = await requireRole(ROLES.DIRECTOR);
   const school = await loadTimesheetSchool(user.schoolId);
-  if (!school?.enabled) return <TimesheetDisabled />;
+  if (!school?.enabled) return <TimesheetDisabled access={school?.access} />;
 
   const now = new Date();
   await ensureSessions(user.schoolId, now);
@@ -90,7 +90,8 @@ export default async function TimesheetSheetsPage({
   const title = recap ? `Récapitulatif — ${monthLabelOf(key)}` : `Fiches de pointage — ${monthLabelOf(key)}`;
   return (
     <div className="space-y-5">
-      <TimesheetHeader current="fiches" title="Fiches de pointage" subtitle="Le format de la fiche papier, rempli tout seul. Une page par enseignant." />
+      <TimesheetHeader
+        access={school.access} current="fiches" title="Fiches de pointage" subtitle="Le format de la fiche papier, rempli tout seul. Une page par enseignant." />
       <div className="no-print flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-surface p-4 shadow-soft">
         <MonthSelect months={months} value={key} />
         <SheetsToolbar

@@ -84,6 +84,9 @@ model School {
   // par le Super Admin. Les séances ne sont générées qu'à partir de
   // timesheetStartDate (jour d'activation) : rien d'antérieur n'est compté absent.
   timesheetEnabled          Boolean   @default(false)
+  // Fin de l'essai gratuit de 15 jours du Pointage (posée par le Super Admin) ;
+  // vide : module payant, sans date de fin. Voir src/lib/timesheet-access.ts.
+  timesheetTrialEndsAt      DateTime?
   timesheetStartDate        DateTime?
   // Dernier jour passé dont les séances sont générées : chaque jour n'est
   // généré qu'une fois (aujourd'hui suit l'emploi du temps jusqu'au début des cours).

@@ -3,62 +3,85 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Clock, Loader2, LocateFixed } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Loader2, LocateFixed, MessageCircle } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LATE_DEDUCTION_LABELS, type LateDeduction } from "@/lib/timesheet";
-import { saveTimesheetSettings, setTimesheetEnabled } from "@/app/directeur/pointage/actions";
+import type { TimesheetState } from "@/lib/timesheet-access";
+import { CONTACT_PHONE } from "@/lib/contact";
+import { buildWhatsAppUrl } from "@/lib/whatsapp";
+import { saveTimesheetSettings } from "@/app/directeur/pointage/actions";
 
 type Settings = { latitude: number | null; longitude: number | null; radius: number; lateDeduction: LateDeduction };
 
+/** Lien WhatsApp vers Madrasati pour demander le module. */
+export function timesheetContactUrl(schoolName: string, expired: boolean) {
+  return buildWhatsAppUrl(
+    CONTACT_PHONE,
+    expired
+      ? `Bonjour, l'essai du Pointage des enseignants est terminé pour ${schoolName}. Je souhaite le passer en payant.`
+      : `Bonjour, je souhaite activer le Pointage des enseignants (essai gratuit de 15 jours) pour ${schoolName}.`,
+  );
+}
+
 /**
- * Pointage des enseignants : le directeur active le module pour son école,
- * puis règle la position de l'école (le pointage n'est accepté que dans le
- * rayon) et la règle des retards.
+ * Pointage des enseignants : module payant, activé par Madrasati (Super
+ * Admin) avec 15 jours d'essai gratuit. Le directeur voit où il en est, puis
+ * règle la position de l'école (le pointage n'est accepté que dans le rayon)
+ * et la règle des retards.
  */
-export function TimesheetSettingsCard({ enabled, initial, readOnly }: { enabled: boolean; initial: Settings; readOnly: boolean }) {
-  const router = useRouter();
-  const [switching, setSwitching] = useState(false);
-
-  async function toggle(on: boolean) {
-    if (!on && !window.confirm("Désactiver le pointage des enseignants ? Rien n'est supprimé : tout revient si vous le réactivez.")) return;
-    setSwitching(true);
-    try {
-      const result = await setTimesheetEnabled(on);
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success(on ? "Pointage activé. Relevez maintenant la position de l'école." : "Pointage désactivé.");
-      router.refresh();
-    } catch {
-      toast.error("Le changement n'a pas abouti. Réessayez.");
-    } finally {
-      setSwitching(false);
-    }
-  }
-
+export function TimesheetSettingsCard({
+  state,
+  status,
+  schoolName,
+  initial,
+  readOnly,
+}: {
+  state: TimesheetState;
+  /** « Essai gratuit : 9 jours restants (jusqu'au …) »… */
+  status: string;
+  schoolName: string;
+  initial: Settings;
+  readOnly: boolean;
+}) {
+  const active = state === "TRIAL" || state === "PRO";
   return (
     <Card id="pointage" className="scroll-mt-24" data-testid="timesheet-settings">
       <CardHeader>
         <CardTitle className="text-sm">Pointage des enseignants</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 p-4 pt-0 text-sm">
-        {enabled ? (
-          <TimesheetSettingsForm initial={initial} readOnly={readOnly} switching={switching} onDisable={() => toggle(false)} />
+        {state !== "OFF" && (
+          <p
+            className={
+              state === "EXPIRED"
+                ? "rounded-lg bg-amber-50 px-3 py-2 font-medium text-amber-900"
+                : "rounded-lg bg-primary-50 px-3 py-2 font-medium text-primary-900"
+            }
+            data-testid="ts-status"
+          >
+            {status}
+          </p>
+        )}
+        {active ? (
+          <TimesheetSettingsForm initial={initial} readOnly={readOnly} />
         ) : (
           <>
             <p className="text-foreground/60">
-              Remplace la fiche de pointage papier : les enseignants pointent depuis leur téléphone à l&apos;école, les retards et
-              absences sont relevés seuls, et la paie à l&apos;heure se calcule chaque mois. Le pointage commence le jour de
-              l&apos;activation.
+              {state === "EXPIRED"
+                ? "Pour continuer à utiliser le pointage, contactez Madrasati pour le passer en payant. Rien n'est supprimé : séances, paies et fiches reviennent dès qu'il est rouvert."
+                : "Module payant, avec 15 jours d'essai gratuit. Il remplace la fiche de pointage papier : les enseignants pointent depuis leur téléphone à l'école, les retards et absences sont relevés seuls, et la paie à l'heure se calcule chaque mois. Madrasati l'active pour votre école sur demande."}
             </p>
-            {!readOnly && (
-              <Button onClick={() => toggle(true)} disabled={switching} data-testid="ts-enable">
-                {switching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clock className="h-4 w-4" />}
-                Activer le pointage
-              </Button>
-            )}
+            <a
+              href={timesheetContactUrl(schoolName, state === "EXPIRED")}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonVariants({ variant: "secondary" })}
+              data-testid="ts-contact"
+            >
+              <MessageCircle className="h-4 w-4" />
+              {state === "EXPIRED" ? "Passer en payant" : "Demander l'essai gratuit"}
+            </a>
           </>
         )}
       </CardContent>
@@ -66,17 +89,7 @@ export function TimesheetSettingsCard({ enabled, initial, readOnly }: { enabled:
   );
 }
 
-function TimesheetSettingsForm({
-  initial,
-  readOnly,
-  switching,
-  onDisable,
-}: {
-  initial: Settings;
-  readOnly: boolean;
-  switching: boolean;
-  onDisable: () => void;
-}) {
+function TimesheetSettingsForm({ initial, readOnly }: { initial: Settings; readOnly: boolean }) {
   const router = useRouter();
   const [latitude, setLatitude] = useState(initial.latitude?.toString() ?? "");
   const [longitude, setLongitude] = useState(initial.longitude?.toString() ?? "");
@@ -168,9 +181,6 @@ function TimesheetSettingsForm({
           <Button onClick={save} disabled={saving} data-testid="ts-save">
             {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             Enregistrer
-          </Button>
-          <Button variant="ghost" onClick={onDisable} disabled={switching} className="ms-auto text-foreground/60" data-testid="ts-disable">
-            Désactiver le module
           </Button>
         </div>
       )}

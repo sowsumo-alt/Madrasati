@@ -14,13 +14,16 @@ import {
   type PlannedSlot,
   type TeacherPay,
 } from "@/lib/timesheet";
+import { timesheetAccess, type TimesheetAccess } from "@/lib/timesheet-access";
 
 const DAY = 24 * 60 * 60_000;
 /** Une séance qui commence dans moins de 15 min ne bouge plus : l'enseignant peut déjà pointer. */
 const FROZEN_BEFORE_START = 15 * 60_000;
 
 export interface TimesheetSchool {
+  /** Module ouvert : essai en cours ou payant (voir lib/timesheet-access.ts). */
   enabled: boolean;
+  access: TimesheetAccess;
   startDate: Date | null;
   generatedThrough: Date | null;
   latitude: number | null;
@@ -35,6 +38,7 @@ export const loadTimesheetSchool = cache(async (schoolId: string): Promise<Times
     where: { id: schoolId },
     select: {
       timesheetEnabled: true,
+      timesheetTrialEndsAt: true,
       timesheetStartDate: true,
       timesheetGeneratedThrough: true,
       latitude: true,
@@ -44,8 +48,10 @@ export const loadTimesheetSchool = cache(async (schoolId: string): Promise<Times
     },
   });
   if (!s) return null;
+  const access = timesheetAccess(s);
   return {
-    enabled: s.timesheetEnabled,
+    enabled: access.active,
+    access,
     startDate: s.timesheetStartDate,
     generatedThrough: s.timesheetGeneratedThrough,
     latitude: s.latitude,
@@ -58,7 +64,13 @@ export const loadTimesheetSchool = cache(async (schoolId: string): Promise<Times
 /** Pour une action : le module doit être activé pour l'école (module payant). */
 export async function assertTimesheetEnabled(schoolId: string): Promise<TimesheetSchool> {
   const school = await loadTimesheetSchool(schoolId);
-  if (!school?.enabled) throw new UserError("Le module Pointage n'est pas activé pour votre école.");
+  if (!school?.enabled) {
+    throw new UserError(
+      school?.access.state === "EXPIRED"
+        ? "L'essai gratuit du Pointage est terminé. Contactez Madrasati pour le passer en payant."
+        : "Le module Pointage n'est pas activé pour votre école.",
+    );
+  }
   return school;
 }
 

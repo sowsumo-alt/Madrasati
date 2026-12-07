@@ -8,20 +8,23 @@ import { getTeacherScope } from "@/lib/teacher-scope";
 import { getTranslations } from "@/lib/i18n/server";
 import { getAppTheme } from "@/lib/app-theme-server";
 import { effectivePlan } from "@/lib/plans";
+import { timesheetAccess } from "@/lib/timesheet-access";
 
 export default async function TeacherLayout({ children }: { children: ReactNode }) {
   const user = await requireRole(ROLES.TEACHER);
   const [school, scope, { t }] = await Promise.all([
     prisma.school.findUnique({
       where: { id: user.schoolId },
-      select: { name: true, plan: true, subscriptionStatus: true, timesheetEnabled: true },
+      select: { name: true, plan: true, subscriptionStatus: true, timesheetEnabled: true, timesheetTrialEndsAt: true },
     }),
     getTeacherScope(user.id, user.schoolId),
     getTranslations(),
   ]);
+  // Essai terminé sans paiement : le pointage disparaît pour l'enseignant.
+  const timesheetOn = timesheetAccess(school).active;
   // La cloche : messages de la direction non lus (statut de séance modifié, paie validée).
   const unread =
-    school?.timesheetEnabled && scope
+    timesheetOn && scope
       ? await prisma.teacherNotification.count({ where: { teacherId: scope.teacher.id, readAt: null } })
       : 0;
 
@@ -32,9 +35,9 @@ export default async function TeacherLayout({ children }: { children: ReactNode 
       userName={user.name ?? ""}
       roleKey={ROLE_LABEL_KEYS.TEACHER}
       plan={school ? effectivePlan(school) : "standard"}
-      modules={school?.timesheetEnabled ? ["timesheet"] : []}
+      modules={timesheetOn ? ["timesheet"] : []}
       alertCount={unread}
-      alertHref={school?.timesheetEnabled ? "/enseignant/pointage" : "#"}
+      alertHref={timesheetOn ? "/enseignant/pointage" : "#"}
       alertLabel={unread > 0 ? `${unread} message(s) de la direction` : "Aucun nouveau message"}
       theme={await getAppTheme()}
     >

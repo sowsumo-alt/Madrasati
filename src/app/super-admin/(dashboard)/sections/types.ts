@@ -1,4 +1,5 @@
 import type { Plan, SubscriptionStatus } from "@/lib/plans";
+import type { TimesheetState } from "@/lib/timesheet-access";
 import type { RevenuePeriod } from "@/lib/super-admin-stats";
 
 /** Une école cliente, telle que l'affiche le tableau (calculée côté serveur, voir page.tsx). */
@@ -22,6 +23,10 @@ export interface SchoolRow {
   trialDaysLeft: number | null;
   /** Module payant « Pointage & paie des enseignants » activé. */
   timesheetEnabled: boolean;
+  /** OFF, TRIAL (essai de 15 jours), PRO (payant) ou EXPIRED (essai fini, fermé). */
+  timesheetState: TimesheetState;
+  /** « Essai gratuit : 9 jours restants (jusqu'au …) »… */
+  timesheetStatus: string;
 }
 
 export interface DashboardKpis {
