@@ -96,6 +96,11 @@ model School {
   latitude                  Float?
   longitude                 Float?
   checkInRadius             Int       @default(150)
+  // Minutes du pointage (Paramètres) : ouvert N min avant le début, retard
+  // au-delà de N min, fermé N min après le début. Voir CheckInRule.
+  checkInOpensBefore        Int       @default(10)
+  checkInLateAfter          Int       @default(5)
+  checkInClosesAfter        Int       @default(15)
   // Retards sur la paie : "PRORATA" (minutes de retard × taux horaire) ou "NONE".
   lateDeduction             String    @default("PRORATA")
   createdAt                 DateTime  @default(now())

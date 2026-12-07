@@ -5,11 +5,13 @@ import { UserError } from "@/lib/user-error";
 import {
   computeTeacherPay,
   daysBetween,
+  checkInRuleOf,
   dayKey,
   isLateDeduction,
   monthRange,
   plannedSessions,
   startOfDayUtc,
+  type CheckInRule,
   type LateDeduction,
   type PlannedSlot,
   type TeacherPay,
@@ -17,8 +19,12 @@ import {
 import { timesheetAccess, type TimesheetAccess } from "@/lib/timesheet-access";
 
 const DAY = 24 * 60 * 60_000;
-/** Une séance qui commence dans moins de 15 min ne bouge plus : l'enseignant peut déjà pointer. */
+/**
+ * Une séance qui commence dans moins de 15 min ne bouge plus : l'enseignant
+ * peut déjà pointer. Plus tôt si l'école ouvre le pointage plus tôt.
+ */
 const FROZEN_BEFORE_START = 15 * 60_000;
+const frozenBeforeStart = (rule: CheckInRule) => Math.max(FROZEN_BEFORE_START, rule.opensBefore * 60_000);
 
 export interface TimesheetSchool {
   /** Module ouvert : essai en cours ou payant (voir lib/timesheet-access.ts). */
@@ -30,6 +36,8 @@ export interface TimesheetSchool {
   longitude: number | null;
   radius: number;
   lateDeduction: LateDeduction;
+  /** Minutes du pointage réglées par l'école. */
+  checkInRule: CheckInRule;
 }
 
 /** Réglages du module de l'école, lus une fois par requête. */
@@ -45,6 +53,9 @@ export const loadTimesheetSchool = cache(async (schoolId: string): Promise<Times
       longitude: true,
       checkInRadius: true,
       lateDeduction: true,
+      checkInOpensBefore: true,
+      checkInLateAfter: true,
+      checkInClosesAfter: true,
     },
   });
   if (!s) return null;
@@ -58,6 +69,7 @@ export const loadTimesheetSchool = cache(async (schoolId: string): Promise<Times
     longitude: s.longitude,
     radius: s.checkInRadius,
     lateDeduction: isLateDeduction(s.lateDeduction) ? s.lateDeduction : "PRORATA",
+    checkInRule: checkInRuleOf(s),
   };
 });
 
@@ -143,7 +155,7 @@ export async function ensureSessions(schoolId: string, now = new Date()): Promis
   // Aujourd'hui : les séances pas encore commencées suivent l'emploi du temps.
   // Écritures du système (aucun utilisateur ne les demande) : basePrisma, comme lib/session.ts.
   await basePrisma.teachingSession.deleteMany({
-    where: { schoolId, date: today, status: "PENDING", startsAt: { gt: new Date(now.getTime() + FROZEN_BEFORE_START) } },
+    where: { schoolId, date: today, status: "PENDING", startsAt: { gt: new Date(now.getTime() + frozenBeforeStart(school.checkInRule)) } },
   });
   // Les séances déjà là (commencées, pointées, corrigées) restent : skipDuplicates.
   const planned = days.filter(inYear).flatMap((d) => plannedSessions(slots, d, nonWorking));

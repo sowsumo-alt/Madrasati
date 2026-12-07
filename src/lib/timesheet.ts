@@ -6,7 +6,8 @@
  * - Une séance est attendue chaque jour d'après l'emploi du temps, sauf jour
  *   non travaillé.
  * - L'enseignant pointe de 10 min avant à 15 min après le début, depuis
- *   l'école (rayon GPS). Au-delà de 5 min après le début : retard.
+ *   l'école (rayon GPS). Au-delà de 5 min après le début : retard. Ces trois
+ *   durées sont réglables par école (Paramètres, voir CheckInRule).
  * - Sans pointage à la fin de la séance : absent.
  * - Paie : heures (présent, retard, remplacements faits) × prix de l'heure
  *   de la matière (à défaut, taux de l'enseignant),
@@ -20,6 +21,43 @@ const MINUTE = 60_000;
 export const CHECK_IN_OPENS_BEFORE = 10;
 export const CHECK_IN_CLOSES_AFTER = 15;
 export const LATE_AFTER = 5;
+
+/**
+ * Les minutes du pointage, réglées par chaque école (Paramètres) : ouverture
+ * avant le début, retard au-delà de, fermeture après le début. Sans pointage
+ * à la fin de la séance : absent.
+ */
+export interface CheckInRule {
+  opensBefore: number;
+  lateAfter: number;
+  closesAfter: number;
+}
+export const DEFAULT_CHECK_IN_RULE: CheckInRule = {
+  opensBefore: CHECK_IN_OPENS_BEFORE,
+  lateAfter: LATE_AFTER,
+  closesAfter: CHECK_IN_CLOSES_AFTER,
+};
+/** Limites acceptées dans Paramètres. */
+export const CHECK_IN_LIMITS = { opensBefore: 60, lateAfter: 60, closesAfter: 120 } as const;
+
+/** Le réglage lu en base, ramené dans les limites (fermeture jamais avant le retard). */
+export function checkInRuleOf(s: {
+  checkInOpensBefore?: number | null;
+  checkInLateAfter?: number | null;
+  checkInClosesAfter?: number | null;
+}): CheckInRule {
+  const clamp = (v: number | null | undefined, fallback: number, max: number) =>
+    typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.round(v))) : fallback;
+  const opensBefore = clamp(s.checkInOpensBefore, CHECK_IN_OPENS_BEFORE, CHECK_IN_LIMITS.opensBefore);
+  const lateAfter = clamp(s.checkInLateAfter, LATE_AFTER, CHECK_IN_LIMITS.lateAfter);
+  const closesAfter = Math.max(lateAfter, clamp(s.checkInClosesAfter, CHECK_IN_CLOSES_AFTER, CHECK_IN_LIMITS.closesAfter));
+  return { opensBefore, lateAfter, closesAfter };
+}
+
+/** La règle en une phrase, pour Paramètres et Mon pointage. */
+export function describeCheckInRule(r: CheckInRule): string {
+  return `Pointage ouvert de ${r.opensBefore} min avant à ${r.closesAfter} min après le début du cours ; en retard au-delà de ${r.lateAfter} min ; sans pointage à la fin du cours : absent.`;
+}
 export const DEFAULT_RADIUS = 150;
 
 export const SESSION_STATUSES = ["PENDING", "PRESENT", "LATE", "ABSENT", "EXCUSED", "REPLACED"] as const;
@@ -56,23 +94,27 @@ export const isLateDeduction = (v: unknown): v is LateDeduction => v === "PRORAT
 
 // — Fenêtre de pointage ————————————————————————————————————————————————
 
-export function checkInWindow(startsAt: Date): { opensAt: Date; closesAt: Date } {
+export function checkInWindow(startsAt: Date, rule: CheckInRule = DEFAULT_CHECK_IN_RULE): { opensAt: Date; closesAt: Date } {
   return {
-    opensAt: new Date(startsAt.getTime() - CHECK_IN_OPENS_BEFORE * MINUTE),
-    closesAt: new Date(startsAt.getTime() + CHECK_IN_CLOSES_AFTER * MINUTE),
+    opensAt: new Date(startsAt.getTime() - rule.opensBefore * MINUTE),
+    closesAt: new Date(startsAt.getTime() + rule.closesAfter * MINUTE),
   };
 }
 
-/** Le bouton « Je suis en classe » est-il actif ? De 10 min avant à 15 min après le début. */
-export function isCheckInOpen(startsAt: Date, now: Date): boolean {
-  const { opensAt, closesAt } = checkInWindow(startsAt);
+/** Le bouton « Je suis en classe » est-il actif ? Par défaut de 10 min avant à 15 min après le début. */
+export function isCheckInOpen(startsAt: Date, now: Date, rule: CheckInRule = DEFAULT_CHECK_IN_RULE): boolean {
+  const { opensAt, closesAt } = checkInWindow(startsAt, rule);
   return now >= opensAt && now <= closesAt;
 }
 
-/** Statut d'un pointage : en retard au-delà de 5 min après le début, avec les minutes depuis le début. */
-export function checkInResult(startsAt: Date, at: Date): { status: "PRESENT" | "LATE"; lateMinutes: number } {
+/** Statut d'un pointage : en retard au-delà de 5 min (par défaut) après le début, avec les minutes depuis le début. */
+export function checkInResult(
+  startsAt: Date,
+  at: Date,
+  rule: CheckInRule = DEFAULT_CHECK_IN_RULE,
+): { status: "PRESENT" | "LATE"; lateMinutes: number } {
   const elapsed = at.getTime() - startsAt.getTime();
-  if (elapsed > LATE_AFTER * MINUTE) return { status: "LATE", lateMinutes: Math.floor(elapsed / MINUTE) };
+  if (elapsed > rule.lateAfter * MINUTE) return { status: "LATE", lateMinutes: Math.floor(elapsed / MINUTE) };
   return { status: "PRESENT", lateMinutes: 0 };
 }
 

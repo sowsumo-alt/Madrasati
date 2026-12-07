@@ -6,13 +6,13 @@ import { toast } from "sonner";
 import { Loader2, LocateFixed, MessageCircle } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { LATE_DEDUCTION_LABELS, type LateDeduction } from "@/lib/timesheet";
+import { CHECK_IN_LIMITS, checkInRuleOf, describeCheckInRule, LATE_DEDUCTION_LABELS, type CheckInRule, type LateDeduction } from "@/lib/timesheet";
 import type { TimesheetState } from "@/lib/timesheet-access";
 import { CONTACT_PHONE } from "@/lib/contact";
 import { buildWhatsAppUrl } from "@/lib/whatsapp";
 import { saveTimesheetSettings } from "@/app/directeur/pointage/actions";
 
-type Settings = { latitude: number | null; longitude: number | null; radius: number; lateDeduction: LateDeduction };
+type Settings = { latitude: number | null; longitude: number | null; radius: number; lateDeduction: LateDeduction; rule: CheckInRule };
 
 /** Lien WhatsApp vers Madrasati pour demander le module. */
 export function timesheetContactUrl(schoolName: string, expired: boolean) {
@@ -95,6 +95,11 @@ function TimesheetSettingsForm({ initial, readOnly }: { initial: Settings; readO
   const [longitude, setLongitude] = useState(initial.longitude?.toString() ?? "");
   const [radius, setRadius] = useState(String(initial.radius));
   const [lateDeduction, setLateDeduction] = useState<LateDeduction>(initial.lateDeduction);
+  const [opensBefore, setOpensBefore] = useState(String(initial.rule.opensBefore));
+  const [lateAfter, setLateAfter] = useState(String(initial.rule.lateAfter));
+  const [closesAfter, setClosesAfter] = useState(String(initial.rule.closesAfter));
+  // La règle en une phrase, recalculée à chaque saisie.
+  const preview = checkInRuleOf({ checkInOpensBefore: Number(opensBefore), checkInLateAfter: Number(lateAfter), checkInClosesAfter: Number(closesAfter) });
   const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -127,6 +132,9 @@ function TimesheetSettingsForm({ initial, readOnly }: { initial: Settings; readO
         longitude: longitude.trim() === "" ? null : Number(longitude.replace(",", ".")),
         radius: Number(radius),
         lateDeduction,
+        opensBefore: Number(opensBefore),
+        lateAfter: Number(lateAfter),
+        closesAfter: Number(closesAfter),
       });
       if (!result.ok) {
         toast.error(result.error);
@@ -162,6 +170,26 @@ function TimesheetSettingsForm({ initial, readOnly }: { initial: Settings; readO
           <input type="number" min={30} max={2000} value={radius} onChange={(e) => setRadius(e.target.value)} className={field} disabled={readOnly} data-testid="ts-radius" />
         </label>
       </div>
+      <fieldset className="space-y-2" data-testid="ts-minutes">
+        <legend className="font-medium text-foreground/70">Minutes du pointage</legend>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="block space-y-1">
+            <span className="text-xs text-foreground/60">Ouvert avant le début du cours (min)</span>
+            <input type="number" min={0} max={CHECK_IN_LIMITS.opensBefore} value={opensBefore} onChange={(e) => setOpensBefore(e.target.value)} className={field} disabled={readOnly} data-testid="ts-opens-before" />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-xs text-foreground/60">En retard après le début (min)</span>
+            <input type="number" min={0} max={CHECK_IN_LIMITS.lateAfter} value={lateAfter} onChange={(e) => setLateAfter(e.target.value)} className={field} disabled={readOnly} data-testid="ts-late-after" />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-xs text-foreground/60">Fermé après le début (min)</span>
+            <input type="number" min={0} max={CHECK_IN_LIMITS.closesAfter} value={closesAfter} onChange={(e) => setClosesAfter(e.target.value)} className={field} disabled={readOnly} data-testid="ts-closes-after" />
+          </label>
+        </div>
+        <p className="rounded-lg bg-primary-50 px-3 py-2 text-xs text-primary-900" data-testid="ts-rule-text">
+          {describeCheckInRule(preview)}
+        </p>
+      </fieldset>
       <label className="block space-y-1">
         <span className="font-medium text-foreground/70">Retards sur la paie</span>
         <select value={lateDeduction} onChange={(e) => setLateDeduction(e.target.value as LateDeduction)} className={field} disabled={readOnly} data-testid="ts-late">

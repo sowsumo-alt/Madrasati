@@ -38,8 +38,8 @@ export async function checkIn(sessionId: string, position: unknown) {
     if (session.status !== "PENDING") throw new UserError("Cette séance n'est plus ouverte au pointage.");
 
     const now = new Date();
-    if (!isCheckInOpen(session.startsAt, now)) {
-      const { opensAt, closesAt } = checkInWindow(session.startsAt);
+    if (!isCheckInOpen(session.startsAt, now, school.checkInRule)) {
+      const { opensAt, closesAt } = checkInWindow(session.startsAt, school.checkInRule);
       throw new UserError(`Le pointage de cette séance est ouvert de ${hm(opensAt)} à ${hm(closesAt)}.`);
     }
 
@@ -56,7 +56,7 @@ export async function checkIn(sessionId: string, position: unknown) {
       );
     }
 
-    const result = checkInResult(session.startsAt, now);
+    const result = checkInResult(session.startsAt, now, school.checkInRule);
     // Conditionnel : deux appuis rapprochés ne pointent qu'une fois.
     const updated = await prisma.teachingSession.updateMany({
       where: { id: session.id, status: "PENDING" },

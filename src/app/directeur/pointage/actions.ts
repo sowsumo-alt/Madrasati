@@ -22,6 +22,8 @@ import {
   monthRange,
   sessionMinutes,
   startOfDayUtc,
+  CHECK_IN_LIMITS,
+  describeCheckInRule,
   type SessionStatus,
 } from "@/lib/timesheet";
 
@@ -424,6 +426,9 @@ const settingsSchema = z.object({
   longitude: z.coerce.number().min(-180).max(180).nullable(),
   radius: z.coerce.number().int().min(30, "30 m au moins").max(2000, "2 000 m au plus"),
   lateDeduction: z.enum(["PRORATA", "NONE"]),
+  opensBefore: z.coerce.number().int().min(0, "0 min au moins").max(CHECK_IN_LIMITS.opensBefore, `${CHECK_IN_LIMITS.opensBefore} min au plus`),
+  lateAfter: z.coerce.number().int().min(0, "0 min au moins").max(CHECK_IN_LIMITS.lateAfter, `${CHECK_IN_LIMITS.lateAfter} min au plus`),
+  closesAfter: z.coerce.number().int().min(0, "0 min au moins").max(CHECK_IN_LIMITS.closesAfter, `${CHECK_IN_LIMITS.closesAfter} min au plus`),
 });
 export type TimesheetSettingsValues = z.infer<typeof settingsSchema>;
 
@@ -434,9 +439,40 @@ export async function saveTimesheetSettings(values: TimesheetSettingsValues) {
     await assertTimesheetEnabled(user.schoolId);
     const data = settingsSchema.parse(values);
     if ((data.latitude == null) !== (data.longitude == null)) throw new UserError("Renseignez la latitude et la longitude ensemble.");
-    await prisma.school.update({
+    if (data.closesAfter < data.lateAfter) {
+      throw new UserError("Le pointage doit rester ouvert au moins jusqu'au retard : la fermeture vient après le retard.");
+    }
+    const before = await prisma.school.findUnique({
       where: { id: user.schoolId },
-      data: { latitude: data.latitude, longitude: data.longitude, checkInRadius: data.radius, lateDeduction: data.lateDeduction },
+      select: { checkInOpensBefore: true, checkInLateAfter: true, checkInClosesAfter: true },
+    });
+    const rule = { opensBefore: data.opensBefore, lateAfter: data.lateAfter, closesAfter: data.closesAfter };
+    const ruleChanged =
+      !before ||
+      before.checkInOpensBefore !== rule.opensBefore ||
+      before.checkInLateAfter !== rule.lateAfter ||
+      before.checkInClosesAfter !== rule.closesAfter;
+    await prisma.$transaction(async (tx) => {
+      await tx.school.update({
+        where: { id: user.schoolId },
+        data: {
+          latitude: data.latitude,
+          longitude: data.longitude,
+          checkInRadius: data.radius,
+          lateDeduction: data.lateDeduction,
+          checkInOpensBefore: rule.opensBefore,
+          checkInLateAfter: rule.lateAfter,
+          checkInClosesAfter: rule.closesAfter,
+        },
+      });
+      if (ruleChanged) {
+        await logActivity(tx, {
+          schoolId: user.schoolId,
+          userId: user.id,
+          action: ACTIVITY_ACTIONS.TIMESHEET,
+          summary: `Minutes du pointage : ${describeCheckInRule(rule)}`,
+        });
+      }
     });
     refresh();
     revalidatePath("/directeur/parametres");

@@ -2,7 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   checkInResult,
+  checkInRuleOf,
+  checkInWindow,
   checkPosition,
+  describeCheckInRule,
   computeTeacherPay,
   distanceMeters,
   effectiveStatus,
@@ -31,6 +34,32 @@ test("retard : au-delà de 5 min après le début, minutes comptées depuis le d
   assert.deepEqual(checkInResult(START, at("2026-11-16T08:05:00")), { status: "PRESENT", lateMinutes: 0 });
   assert.deepEqual(checkInResult(START, at("2026-11-16T08:05:30")), { status: "LATE", lateMinutes: 5 });
   assert.deepEqual(checkInResult(START, at("2026-11-16T08:12:00")), { status: "LATE", lateMinutes: 12 });
+});
+
+test("minutes réglées par l'école : ouvert 20 min avant, retard après 10 min, fermé 30 min après", () => {
+  const rule = checkInRuleOf({ checkInOpensBefore: 20, checkInLateAfter: 10, checkInClosesAfter: 30 });
+  assert.deepEqual(checkInWindow(START, rule), { opensAt: at("2026-11-16T07:40:00"), closesAt: at("2026-11-16T08:30:00") });
+  assert.equal(isCheckInOpen(START, at("2026-11-16T07:39:59"), rule), false);
+  assert.equal(isCheckInOpen(START, at("2026-11-16T07:40:00"), rule), true);
+  assert.equal(isCheckInOpen(START, at("2026-11-16T08:30:00"), rule), true);
+  assert.equal(isCheckInOpen(START, at("2026-11-16T08:30:01"), rule), false);
+  // 8 min après le début : encore à l'heure avec cette école, en retard avec la règle par défaut.
+  assert.deepEqual(checkInResult(START, at("2026-11-16T08:08:00"), rule), { status: "PRESENT", lateMinutes: 0 });
+  assert.deepEqual(checkInResult(START, at("2026-11-16T08:08:00")), { status: "LATE", lateMinutes: 8 });
+  assert.deepEqual(checkInResult(START, at("2026-11-16T08:12:00"), rule), { status: "LATE", lateMinutes: 12 });
+  assert.equal(
+    describeCheckInRule(rule),
+    "Pointage ouvert de 20 min avant à 30 min après le début du cours ; en retard au-delà de 10 min ; sans pointage à la fin du cours : absent.",
+  );
+});
+
+test("réglage absent ou hors limites : valeurs par défaut, fermeture jamais avant le retard", () => {
+  assert.deepEqual(checkInRuleOf({}), { opensBefore: 10, lateAfter: 5, closesAfter: 15 });
+  assert.deepEqual(checkInRuleOf({ checkInOpensBefore: -5, checkInLateAfter: 500, checkInClosesAfter: 10 }), {
+    opensBefore: 0,
+    lateAfter: 60,
+    closesAfter: 60,
+  });
 });
 
 test("absence automatique : sans pointage à la fin de la séance", () => {

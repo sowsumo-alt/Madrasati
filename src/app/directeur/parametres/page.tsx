@@ -8,7 +8,7 @@ import { currentGradingConfig } from "@/lib/grading-config-data";
 import { formatDate } from "@/lib/format";
 import { CURRENT_YEAR } from "@/lib/school-year";
 import { loadOfficialHeader } from "@/lib/official-header-data";
-import { isLateDeduction } from "@/lib/timesheet";
+import { checkInRuleOf, isLateDeduction } from "@/lib/timesheet";
 import { TimesheetSettingsCard } from "./timesheet-settings-card";
 import { describeTimesheetAccess, timesheetAccess } from "@/lib/timesheet-access";
 
@@ -80,6 +80,7 @@ export default async function SettingsPage() {
           longitude: school.longitude,
           radius: school.checkInRadius,
           lateDeduction: isLateDeduction(school.lateDeduction) ? school.lateDeduction : "PRORATA",
+          rule: checkInRuleOf(school),
         }}
         readOnly={user.readOnly}
       />

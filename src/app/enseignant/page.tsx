@@ -109,7 +109,7 @@ export default async function TeacherHome() {
         <p className="mt-1 text-sm text-foreground/60">{t("teacherHome.subtitle")}</p>
       </div>
 
-      {todaySessions && <CheckInCard sessions={todaySessions} serverNow={now.toISOString()} />}
+      {todaySessions && <CheckInCard sessions={todaySessions} serverNow={now.toISOString()} rule={timesheet?.checkInRule} />}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatTile label="Mes classes" value={String(classes.length)} icon={Users} tone="primary" />

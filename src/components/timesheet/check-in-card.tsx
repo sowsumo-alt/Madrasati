@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CheckCircle2, Loader2, MapPin } from "lucide-react";
+import { CheckCircle2, Loader2, MapPin, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SessionStatusBadge } from "@/components/timesheet/status-badge";
 import { checkIn } from "@/app/enseignant/pointage/actions";
-import { checkInWindow, effectiveStatus, hm, isCheckInOpen, type SessionStatus } from "@/lib/timesheet";
+import { dueCheckInSound, isSoundEnabled, playCheckInSound, setSoundEnabled, unlockSound } from "@/lib/check-in-sound";
+import { checkInWindow, DEFAULT_CHECK_IN_RULE, describeCheckInRule, effectiveStatus, hm, isCheckInOpen, type CheckInRule, type SessionStatus } from "@/lib/timesheet";
 
 export interface TodaySession {
   id: string;
@@ -41,10 +42,19 @@ function currentPosition(): Promise<GeolocationPosition> {
 
 /**
  * Séances du jour de l'enseignant, avec le bouton « Je suis en classe »,
- * actif de 10 min avant à 15 min après le début. L'heure affichée suit celle
+ * actif selon les minutes réglées par l'école (par défaut de 10 min avant à
+ * 15 min après le début). L'heure affichée suit celle
  * du serveur (décalage mesuré au chargement) ; le serveur revérifie tout.
  */
-export function CheckInCard({ sessions, serverNow }: { sessions: TodaySession[]; serverNow: string }) {
+export function CheckInCard({
+  sessions,
+  serverNow,
+  rule = DEFAULT_CHECK_IN_RULE,
+}: {
+  sessions: TodaySession[];
+  serverNow: string;
+  rule?: CheckInRule;
+}) {
   const router = useRouter();
   const [offset] = useState(() => new Date(serverNow).getTime() - Date.now());
   const [now, setNow] = useState(() => new Date(serverNow));
@@ -54,9 +64,48 @@ export function CheckInCard({ sessions, serverNow }: { sessions: TodaySession[];
 
   // Horloge locale (aucun appel au serveur) : le bouton s'active et se ferme à l'heure.
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date(Date.now() + offset)), 15_000);
+    const timer = setInterval(() => setNow(new Date(Date.now() + offset)), 10_000);
     return () => clearInterval(timer);
   }, [offset]);
+
+  // Son : coupé ou non sur ce téléphone ; le navigateur ne joue qu'après un premier appui sur la page.
+  const [soundOn, setSoundOn] = useState(true);
+  useEffect(() => {
+    setSoundOn(isSoundEnabled());
+    const unlock = () => unlockSound();
+    window.addEventListener("pointerdown", unlock);
+    return () => window.removeEventListener("pointerdown", unlock);
+  }, []);
+  function toggleSound() {
+    const on = !soundOn;
+    setSoundEnabled(on);
+    setSoundOn(on);
+    unlockSound();
+    if (on) playCheckInSound("success");
+  }
+
+  // À chaque battement : son quand le pointage d'une séance s'ouvre, puis 5 min avant qu'il ferme.
+  const previousTick = useRef(now);
+  useEffect(() => {
+    const previous = previousTick.current;
+    previousTick.current = now;
+    for (const given of sessions) {
+      const s = { ...given, ...done[given.id] };
+      if (s.status !== "PENDING") continue;
+      const startsAt = new Date(s.startsAt);
+      const sound = dueCheckInSound(checkInWindow(startsAt, rule), previous, now);
+      if (!sound) continue;
+      playCheckInSound(sound);
+      const { closesAt } = checkInWindow(startsAt, rule);
+      toast(
+        sound === "open"
+          ? `Pointage ouvert : ${s.className} à ${hm(startsAt)}. Appuyez sur « Je suis en classe ».`
+          : `Le pointage de ${hm(startsAt)} ferme à ${hm(closesAt)}. Pointez maintenant.`,
+        { duration: 15_000 },
+      );
+      break;
+    }
+  }, [now, sessions, done, rule]);
 
   async function pointer(session: TodaySession) {
     setBusy(session.id);
@@ -68,9 +117,11 @@ export function CheckInCard({ sessions, serverNow }: { sessions: TodaySession[];
         accuracy: position.coords.accuracy,
       });
       if (!result.ok) {
+        playCheckInSound("error");
         toast.error(result.error, { duration: 8000 });
         return;
       }
+      playCheckInSound("success");
       setDone((d) => ({ ...d, [session.id]: { status: result.status, lateMinutes: result.lateMinutes, checkedInAt: result.at } }));
       toast.success(
         result.status === "LATE"
@@ -79,6 +130,7 @@ export function CheckInCard({ sessions, serverNow }: { sessions: TodaySession[];
       );
       router.refresh();
     } catch (e) {
+      playCheckInSound("error");
       toast.error(e instanceof Error ? e.message : "Le pointage n'a pas abouti. Réessayez.", { duration: 8000 });
     } finally {
       setBusy(null);
@@ -89,7 +141,20 @@ export function CheckInCard({ sessions, serverNow }: { sessions: TodaySession[];
     <section className="rounded-2xl border border-border bg-surface p-4 shadow-soft sm:p-5" data-testid="check-in-card">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-foreground">Mes séances d&apos;aujourd&apos;hui</h2>
-        <span className="text-sm tabular-nums text-foreground/60">{hm(now)}</span>
+        <span className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleSound}
+            className="flex h-8 items-center gap-1 rounded-lg border border-border px-2 text-xs text-foreground/70 hover:bg-surface-muted"
+            aria-pressed={soundOn}
+            title={soundOn ? "Un son vous prévient quand le pointage s'ouvre. Appuyez pour le couper." : "Son coupé. Appuyez pour le remettre."}
+            data-testid="check-in-sound"
+          >
+            {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            {soundOn ? "Son" : "Muet"}
+          </button>
+          <span className="text-sm tabular-nums text-foreground/60">{hm(now)}</span>
+        </span>
       </div>
       {sessions.length === 0 ? (
         <p className="py-4 text-center text-sm text-foreground/60">Aucune séance prévue aujourd&apos;hui.</p>
@@ -99,8 +164,8 @@ export function CheckInCard({ sessions, serverNow }: { sessions: TodaySession[];
             const s = { ...given, ...done[given.id] };
             const startsAt = new Date(s.startsAt);
             const status = effectiveStatus({ status: s.status, endsAt: new Date(s.endsAt) }, now);
-            const { opensAt, closesAt } = checkInWindow(startsAt);
-            const open = status === "PENDING" && isCheckInOpen(startsAt, now);
+            const { opensAt, closesAt } = checkInWindow(startsAt, rule);
+            const open = status === "PENDING" && isCheckInOpen(startsAt, now, rule);
             return (
               <li key={s.id} className="rounded-xl border border-border p-3" data-testid="today-session" data-session-id={s.id}>
                 <div className="flex items-start justify-between gap-3">
@@ -145,6 +210,7 @@ export function CheckInCard({ sessions, serverNow }: { sessions: TodaySession[];
           })}
         </ul>
       )}
+      <p className="mt-3 text-xs text-foreground/55" data-testid="check-in-rule">{describeCheckInRule(rule)}</p>
     </section>
   );
 }
